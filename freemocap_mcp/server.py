@@ -18,6 +18,7 @@ from freemocap_mcp.health import register_health_tools
 from freemocap_mcp.knowledge import KnowledgeIndex
 from freemocap_mcp.knowledge_tools import register_knowledge_tools
 from freemocap_mcp.logs import register_log_tools
+from freemocap_mcp.prompts import register_prompts
 from freemocap_mcp.recordings import register_recording_tools
 from freemocap_mcp.runtime import DefaultLocalRuntimeProvider, FreeMoCapRuntimeProvider
 from freemocap_mcp.ui_routes import build_ui_routes
@@ -118,6 +119,7 @@ def create_mcp_server(
     register_log_tools(mcp, resolved_provider)
     register_recording_tools(mcp, resolved_provider)
     register_knowledge_tools(mcp, knowledge_index)
+    register_prompts(mcp)
 
     for register in register_callbacks:
         register(mcp, resolved_provider)

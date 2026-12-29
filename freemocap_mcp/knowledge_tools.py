@@ -79,11 +79,14 @@ def register_knowledge_tools(mcp: FastMCP, index: KnowledgeIndex) -> None:
             include_stubs=include_stubs,
             limit=limit,
         )
+        inferred_repo = repo or (hits[0].repo_id if hits else None)
+        governing = index.get_governing_context(repo_id=inferred_repo, limit=6) if inferred_repo else []
         return {
             "available": True,
             "query": query,
             "count": len(hits),
             "hits": [hit.model_dump() for hit in hits],
+            "governing_context": governing,
         }
 
     @mcp.tool()
@@ -99,7 +102,17 @@ def register_knowledge_tools(mcp: FastMCP, index: KnowledgeIndex) -> None:
         detail = index.get_node(node_id, include_related=include_related, max_chars=max_chars)
         if detail is None:
             return {"available": True, "found": False, "node_id": node_id}
-        return {"available": True, "found": True, "node": detail.model_dump()}
+        governing = (
+            index.get_governing_context(node_id=detail.id, repo_id=detail.repo_id, limit=6)
+            if include_related
+            else []
+        )
+        return {
+            "available": True,
+            "found": True,
+            "node": detail.model_dump(),
+            "governing_context": governing,
+        }
 
     @mcp.tool()
     def get_repo_context(repo_id: str) -> dict[str, Any]:
@@ -116,6 +129,11 @@ def register_knowledge_tools(mcp: FastMCP, index: KnowledgeIndex) -> None:
     def polyrepo_map_resource() -> str:
         """Polyrepo architecture map, data contracts, and indexed knowledge summary."""
         return index.format_polyrepo_map()
+
+    @mcp.resource("freemocap://invariants")
+    def invariants_resource() -> str:
+        """Consolidated non-negotiable engineering invariants and guiding philosophy."""
+        return index.format_invariants_resource()
 
     @mcp.resource("freemocap://node/{node_id}")
     def node_resource_single(node_id: str) -> str:

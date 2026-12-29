@@ -15,6 +15,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from freemocap_mcp.soul_graph import DEFAULT_SOUL_DIR, merge_soul_into_corpus
+
 KNOWLEDGE_DB_ENV_VAR = "FREEMOCAP_MCP_KNOWLEDGE_DB"
 BUNDLED_KNOWLEDGE_DB_PATH = Path(__file__).parent / "data" / "knowledge.db"
 
@@ -219,8 +221,14 @@ def _build_fts_queries(raw_query: str) -> list[str]:
     return [quoted_and, quoted_or]
 
 
-def compile_corpus_to_sqlite(corpus: dict[str, Any], db_path: Path) -> BuildStats:
-    """Compile a JSON knowledge corpus into a portable SQLite FTS5 + graph database."""
+def compile_corpus_to_sqlite(
+    corpus: dict[str, Any],
+    db_path: Path,
+    *,
+    soul_dir: Path | None = None,
+) -> BuildStats:
+    """Compile a JSON knowledge corpus (plus optional Soul Markdown graph) into SQLite."""
+    corpus = merge_soul_into_corpus(corpus, soul_dir)
     target = Path(db_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -355,8 +363,9 @@ def build_from_docs_repo(
     out_db: Path,
     *,
     local_workspace: Path | None = None,
+    soul_dir: Path | None = DEFAULT_SOUL_DIR,
 ) -> BuildStats:
-    """Run freemocap.github.io's exporter and compile its output into SQLite."""
+    """Run freemocap.github.io's exporter, merge optional Soul graph, and compile into SQLite."""
     exporter = Path(docs_repo) / "scripts" / "export-mcp-corpus.mjs"
     if not exporter.is_file():
         raise FileNotFoundError(f"Corpus exporter not found: {exporter}")
@@ -368,7 +377,7 @@ def build_from_docs_repo(
             cmd.extend(["--local-workspace", str(local_workspace)])
         subprocess.run(cmd, check=True)
         corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
-        return compile_corpus_to_sqlite(corpus, out_db)
+        return compile_corpus_to_sqlite(corpus, out_db, soul_dir=soul_dir)
 
 
 class KnowledgeIndex:
@@ -607,25 +616,7 @@ class KnowledgeIndex:
                 ).fetchall()
             ]
 
-            governing = [
-                {
-                    "node_id": row["id"],
-                    "title": row["title"],
-                    "node_type": row["node_type"],
-                    "relation": row["relation"],
-                    "summary": row["summary"],
-                }
-                for row in conn.execute(
-                    """
-                    SELECT n.id, n.title, n.node_type, e.relation, n.summary
-                    FROM edges e
-                    JOIN nodes n ON n.id = e.source_id
-                    WHERE e.target_id = ? AND e.relation IN ('governs', 'justified_by')
-                    ORDER BY n.node_type, n.id
-                    """,
-                    (repo_node_id,),
-                ).fetchall()
-            ]
+            governing = self.get_governing_context(repo_id=canonical_id, limit=12)
 
             doc_rows = conn.execute(
                 """
@@ -668,6 +659,132 @@ class KnowledgeIndex:
                 governing_nodes=governing,
                 docs=docs,
             )
+
+    def get_governing_context(
+        self,
+        *,
+        node_id: str | None = None,
+        repo_id: str | None = None,
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Percolate active governing invariants and philosophy for a node or repository."""
+        if not self.available:
+            return []
+
+        targets: list[str] = []
+        if node_id:
+            targets.append(node_id.strip().lstrip("/"))
+        if repo_id:
+            targets.append(f"repo/{repo_id.strip().lower()}")
+        if not targets:
+            return []
+
+        collected: dict[str, dict[str, Any]] = {}
+        with self._connect() as conn:
+            # Direct governing edges (invariant/philosophy -> target) + justified_by (target -> philosophy).
+            placeholders = ",".join("?" for _ in targets)
+            direct_rows = conn.execute(
+                f"""
+                SELECT n.id, n.title, n.node_type, n.summary, e.relation
+                FROM edges e
+                JOIN nodes n ON n.id = e.source_id
+                WHERE e.target_id IN ({placeholders})
+                  AND e.relation IN ('governs', 'justified_by')
+                UNION
+                SELECT n.id, n.title, n.node_type, n.summary, e.relation
+                FROM edges e
+                JOIN nodes n ON n.id = e.target_id
+                WHERE e.source_id IN ({placeholders})
+                  AND e.relation = 'justified_by'
+                """,
+                [*targets, *targets],
+            ).fetchall()
+
+            for row in direct_rows:
+                collected[row["id"]] = {
+                    "node_id": row["id"],
+                    "title": row["title"],
+                    "node_type": row["node_type"],
+                    "relation": row["relation"],
+                    "summary": row["summary"],
+                }
+
+            # One-hop philosophy justification behind the discovered invariants.
+            if collected:
+                inv_ids = list(collected.keys())
+                inv_ph = ",".join("?" for _ in inv_ids)
+                phil_rows = conn.execute(
+                    f"""
+                    SELECT n.id, n.title, n.node_type, n.summary, e.relation
+                    FROM edges e
+                    JOIN nodes n ON n.id = e.target_id
+                    WHERE e.source_id IN ({inv_ph})
+                      AND e.relation = 'justified_by'
+                    """,
+                    inv_ids,
+                ).fetchall()
+                for row in phil_rows:
+                    collected.setdefault(
+                        row["id"],
+                        {
+                            "node_id": row["id"],
+                            "title": row["title"],
+                            "node_type": row["node_type"],
+                            "relation": row["relation"],
+                            "summary": row["summary"],
+                        },
+                    )
+
+        ordered = sorted(
+            collected.values(),
+            key=lambda item: (0 if item["node_type"] == "invariant" else 1, item["node_id"]),
+        )
+        return ordered[:limit]
+
+    def format_invariants_resource(self) -> str:
+        """Render all canonical engineering invariants and philosophy nodes for freemocap://invariants."""
+        if not self.available:
+            return "# FreeMoCap Invariants & Philosophy\n\nKnowledge index not available."
+
+        with self._connect() as conn:
+            invariants = conn.execute(
+                "SELECT id, title, summary, body, provenance, metadata_json FROM nodes WHERE node_type = 'invariant' ORDER BY id"
+            ).fetchall()
+            philosophies = conn.execute(
+                "SELECT id, title, summary, provenance, metadata_json FROM nodes WHERE node_type = 'philosophy' ORDER BY id"
+            ).fetchall()
+
+        lines = [
+            "# FreeMoCap Core Invariants & Philosophy",
+            "",
+            "Read this before proposing architectural changes, refactors, or PRs to any FreeMoCap repository.",
+            "",
+            "## Non-Negotiable Engineering Invariants",
+            "",
+        ]
+        if not invariants:
+            lines.append("*(No invariant nodes indexed yet.)*")
+        for row in invariants:
+            meta = json.loads(row["metadata_json"] or "{}")
+            repos = ", ".join(f"`{r}`" for r in meta.get("repos") or []) or "`freemocap`"
+            lines.append(f"### {row['title']} (`{row['id']}`)")
+            lines.append(f"- **Applies to:** {repos}")
+            if row["summary"]:
+                lines.append(f"- **Rule:** {row['summary']}")
+            lines.append("")
+
+        lines.extend(["## Guiding Philosophy & Mission", ""])
+        if not philosophies:
+            lines.append("*(No philosophy nodes indexed yet.)*")
+        for row in philosophies:
+            meta = json.loads(row["metadata_json"] or "{}")
+            status = meta.get("status", "active")
+            note = " *(vibe check / values evidence only, not a funded plan)*" if status == "vibe-check-only" else ""
+            lines.append(f"- **`{row['id']}` — {row['title']}**{note}: {row['summary']}")
+
+        lines.append("")
+        lines.append("Use `get_node(node_id)` to read the full rationale and cited video/doc provenance for any entry.")
+        return "\n".join(lines)
 
     def format_polyrepo_map(self) -> str:
         if not self.available:
@@ -725,6 +842,12 @@ def _cli(argv: list[str] | None = None) -> int:
         help="Optional polyrepo repos/ path for reading sibling sub-repo docs without network.",
     )
     parser.add_argument(
+        "--soul-dir",
+        type=Path,
+        default=DEFAULT_SOUL_DIR,
+        help=f"Optional Soul Markdown graph directory (default: {DEFAULT_SOUL_DIR}).",
+    )
+    parser.add_argument(
         "--out",
         type=Path,
         default=BUNDLED_KNOWLEDGE_DB_PATH,
@@ -732,11 +855,17 @@ def _cli(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    soul_dir = args.soul_dir if args.soul_dir and args.soul_dir.is_dir() else None
     if args.corpus is not None:
         corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
-        stats = compile_corpus_to_sqlite(corpus, args.out)
+        stats = compile_corpus_to_sqlite(corpus, args.out, soul_dir=soul_dir)
     else:
-        stats = build_from_docs_repo(args.docs_repo, args.out, local_workspace=args.local_workspace)
+        stats = build_from_docs_repo(
+            args.docs_repo,
+            args.out,
+            local_workspace=args.local_workspace,
+            soul_dir=soul_dir,
+        )
 
     print(
         f"Compiled knowledge DB: {stats.repo_count} repos, {stats.node_count} nodes, "

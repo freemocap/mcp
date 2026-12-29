@@ -120,11 +120,15 @@
               <div class="select-row">
                 <select id="nodeTypeSelect" aria-label="Filter by node type">
                   <option value="">All types</option>
-                  <option value="guide">Guide</option>
+                  <option value="philosophy">Philosophy</option>
+                  <option value="invariant">Invariant</option>
+                  <option value="diagnostic">Diagnostic</option>
                   <option value="concept">Concept</option>
+                  <option value="guide">Guide</option>
                   <option value="architecture">Architecture</option>
                   <option value="reference">Reference</option>
                   <option value="repo">Repository</option>
+                  <option value="source">Source</option>
                 </select>
                 <select id="repoFilterSelect" aria-label="Filter by repository">
                   <option value="">All repos</option>
@@ -230,6 +234,10 @@
             <div class="playground-group">
               <h3>Resources</h3>
               <div class="scroll-list compact" id="playgroundResourcesList"></div>
+            </div>
+            <div class="playground-group">
+              <h3>Prompts</h3>
+              <div class="scroll-list compact" id="playgroundPromptsList"></div>
             </div>
           </aside>
 

@@ -269,6 +269,16 @@
       return response?.result?.resourceTemplates || [];
     }
 
+    async listPrompts() {
+      const { response } = await this.request("prompts/list", {});
+      return response?.result?.prompts || [];
+    }
+
+    async getPrompt(name, args = {}) {
+      const trace = await this.request("prompts/get", { name, arguments: args });
+      return { result: trace.response?.result || {}, trace };
+    }
+
     async callTool(name, args = {}) {
       const trace = await this.request("tools/call", { name, arguments: args });
       const result = trace.response?.result || {};
@@ -299,6 +309,7 @@
     tools: [],
     resources: [],
     resourceTemplates: [],
+    prompts: [],
     repos: [],
     selectedNodeId: null,
     selectedAudience: "",
@@ -412,6 +423,7 @@
       items.push({ k: "Knowledge", v: `${indexMatch[1]} nodes · ${indexMatch[2]} edges` });
     }
     items.push({ k: "Tools", v: String(state.tools.length) });
+    if (state.prompts.length) items.push({ k: "Prompts", v: String(state.prompts.length) });
 
     $("healthItems").innerHTML = items
       .map(
@@ -609,12 +621,28 @@
         .filter(Boolean)
         .join("");
 
+      const governing = Array.isArray(data.governing_context) ? data.governing_context : [];
+      const governingHtml = governing.length
+        ? `<div class="kv-cell" style="margin-bottom: 18px;">
+            <div class="kv-cell-label">Percolated Governing Invariants &amp; Philosophy</div>
+            <div class="chip-row" style="margin-top: 6px;">
+              ${governing
+                .map(
+                  (g) =>
+                    `<button type="button" class="chip" data-open-node="${escapeHtml(g.node_id)}" title="${escapeHtml(g.summary || "")}">${escapeHtml(g.title)} (${escapeHtml(g.node_type)})</button>`
+                )
+                .join("")}
+            </div>
+          </div>`
+        : "";
+
       $("knowledgeContent").innerHTML = `
         <div class="reader-prose">
           <div class="meta-strip">
             ${metaBadges}
             <span class="muted small mono">${escapeHtml(node.id)}</span>
           </div>
+          ${governingHtml}
           ${renderMarkdown(node.body)}
         </div>
       `;
@@ -1085,6 +1113,80 @@
         renderResourceRunner(btn.dataset.pgRes, btn.dataset.pgTemplate === "1");
       });
     });
+
+    const promptsEl = $("playgroundPromptsList");
+    if (promptsEl) {
+      promptsEl.innerHTML = state.prompts
+        .map(
+          (p) => `
+            <button type="button" class="list-item" data-pg-prompt="${escapeHtml(p.name)}">
+              <span class="list-item-title mono">${escapeHtml(p.name)}</span>
+              <span class="list-item-snippet">${escapeHtml(p.description || "")}</span>
+            </button>`
+        )
+        .join("");
+
+      promptsEl.querySelectorAll("[data-pg-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const promptObj = state.prompts.find((p) => p.name === btn.dataset.pgPrompt);
+          if (promptObj) renderPromptRunner(promptObj);
+        });
+      });
+    }
+  }
+
+  function renderPromptRunner(promptObj) {
+    const argsList = Array.isArray(promptObj.arguments) ? promptObj.arguments : [];
+    const fieldsHtml = argsList.length
+      ? argsList
+          .map(
+            (arg) => `
+              <div class="field-row">
+                <label for="pgp_${escapeHtml(arg.name)}">${escapeHtml(arg.name)}${arg.required ? " *" : ""}</label>
+                <input id="pgp_${escapeHtml(arg.name)}" name="${escapeHtml(arg.name)}" type="text" placeholder="${escapeHtml(arg.description || "")}" />
+              </div>`
+          )
+          .join("")
+      : '<p class="muted small">This prompt takes no arguments.</p>';
+
+    $("playgroundRunner").innerHTML = `
+      <div class="reader-prose">
+        <h1 class="mono">${escapeHtml(promptObj.name)}</h1>
+        <p class="muted">${escapeHtml(promptObj.description || "")}</p>
+        <form id="pgPromptForm">
+          ${fieldsHtml}
+          <button class="btn btn-primary" type="submit">Render Prompt</button>
+        </form>
+        <div id="pgOutput"></div>
+      </div>
+    `;
+
+    $("pgPromptForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearError();
+      const args = {};
+      for (const el of e.target.elements) {
+        if (el.name && el.value !== "") args[el.name] = el.value;
+      }
+      $("pgOutput").innerHTML = '<p class="muted" style="margin-top: 14px;">Fetching prompt…</p>';
+      try {
+        const { result, trace } = await client.getPrompt(promptObj.name, args);
+        const text = (result.messages || [])
+          .map((m) => `**${m.role || "user"}:**\n\n${m.content?.text || JSON.stringify(m.content)}`)
+          .join("\n\n---\n\n");
+        $("pgOutput").innerHTML = `
+          <h2>Rendered Prompt</h2>
+          <div style="margin-bottom: 16px;">${renderMarkdown(text)}</div>
+          <div class="wire-grid">
+            <div><h3>JSON-RPC Request</h3><pre class="code-block">${escapeHtml(JSON.stringify(trace.request, null, 2))}</pre></div>
+            <div><h3>JSON-RPC Response</h3><pre class="code-block">${escapeHtml(JSON.stringify(trace.response, null, 2))}</pre></div>
+          </div>
+        `;
+      } catch (err) {
+        $("pgOutput").innerHTML = "";
+        showError(`Prompt render failed: ${err.message}`);
+      }
+    });
   }
 
   function renderToolRunner(tool) {
@@ -1262,10 +1364,11 @@
     setConnectionState("connecting", "Connecting");
     try {
       await client.ensureInitialized();
-      const [tools, resources, templates, healthRes, mapRes] = await Promise.all([
+      const [tools, resources, templates, prompts, healthRes, mapRes] = await Promise.all([
         client.listTools(),
         client.listResources(),
         client.listResourceTemplates(),
+        client.listPrompts().catch(() => []),
         client.callTool("get_server_health", {}),
         client.readResource("freemocap://map"),
       ]);
@@ -1273,6 +1376,7 @@
       state.tools = tools;
       state.resources = resources;
       state.resourceTemplates = templates;
+      state.prompts = prompts;
       state.repos = parseReposFromMap(mapRes.text);
 
       setConnectionState("connected", "Connected");
