@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FreeMoCap MCP Portal</title>
+  <link rel="stylesheet" href="__UI_BASE__/assets/styles.css" />
+</head>
+<body data-mcp-endpoint="__MCP_ENDPOINT__" data-ui-base="__UI_BASE__">
+  <div class="portal-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="10" r="6.5" />
+          <path d="M9 15.5V19a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-3.5" />
+          <circle cx="9.75" cy="10" r="1.15" fill="currentColor" stroke="none" />
+          <circle cx="14.25" cy="10" r="1.15" fill="currentColor" stroke="none" />
+          <path d="M11 19v-2M13 19v-2" />
+        </svg>
+        <div class="brand-title-group">
+          <h1>FreeMoCap MCP</h1>
+          <span class="endpoint-chip" id="endpointChip" title="Live Streamable HTTP MCP endpoint"></span>
+        </div>
+      </div>
+
+      <nav class="primary-nav" role="tablist" aria-label="MCP Portal views">
+        <button class="nav-tab is-active" role="tab" aria-selected="true" data-view="knowledge">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          <span>Knowledge</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="logs">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span>Logs</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="recordings">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg>
+          <span>Recordings</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="playground">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span>MCP Playground</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="status-pill" id="connectionPill" data-state="connecting" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="connectionText">Connecting</span>
+        </div>
+        <button class="btn btn-subtle" id="toggleConnectBtn" type="button" aria-expanded="false" aria-controls="connectDrawer">
+          Connect Client
+        </button>
+        <button class="btn btn-subtle" id="refreshBtn" type="button" title="Refresh live MCP state">
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <section class="health-ribbon" id="healthRibbon" aria-label="Runtime summary">
+      <div class="health-items" id="healthItems">
+        <span class="muted">Loading server snapshot over Streamable HTTP…</span>
+      </div>
+    </section>
+
+    <section class="connect-drawer" id="connectDrawer" hidden>
+      <div class="connect-drawer-inner">
+        <div class="connect-col">
+          <h2>Connect an AI Agent to This Server</h2>
+          <p class="muted">
+            This page is itself a live Streamable HTTP MCP client talking to <code id="connectUrlInline"></code>.
+            Point any MCP-compatible client at the exact same URL.
+          </p>
+          <div class="copy-row">
+            <input type="text" id="connectUrlInput" readonly aria-label="MCP Streamable HTTP URL" />
+            <button class="btn btn-primary" type="button" data-copy-target="connectUrlInput">Copy URL</button>
+          </div>
+          <p class="muted small">
+            For <strong>MCP Inspector</strong>: choose Transport <code>Streamable HTTP</code> and paste the URL above.
+          </p>
+        </div>
+        <div class="connect-col">
+          <div class="snippet-header">
+            <h3>Antigravity / Cursor / Claude (<code>mcp_config.json</code>)</h3>
+            <button class="btn btn-subtle btn-sm" type="button" data-copy-target="connectJsonSnippet">Copy JSON</button>
+          </div>
+          <pre class="code-block" id="connectJsonSnippet"></pre>
+        </div>
+      </div>
+    </section>
+
+    <div class="error-banner" id="errorBanner" role="alert" hidden>
+      <span id="errorBannerText"></span>
+      <button class="btn btn-subtle btn-sm" id="dismissErrorBtn" type="button">Dismiss</button>
+    </div>
+
+    <main class="portal-main">
+      <section class="view-panel is-active" id="view-knowledge" role="tabpanel">
+        <div class="split-layout split-knowledge">
+          <aside class="sidebar-pane">
+            <div class="pane-header">
+              <h2>Knowledge &amp; Graph</h2>
+              <button class="btn btn-subtle btn-sm" id="showMapBtn" type="button">Polyrepo Map</button>
+            </div>
+            <form class="search-form" id="knowledgeSearchForm">
+              <input
+                type="search"
+                id="knowledgeQuery"
+                placeholder="Search docs, concepts, repos…"
+                aria-label="Search FreeMoCap knowledge"
+              />
+              <button class="btn btn-primary btn-sm" type="submit">Search</button>
+            </form>
+            <div class="filter-bar">
+              <div class="chip-row" id="audienceChips" aria-label="Filter by audience">
+                <button type="button" class="chip is-active" data-audience="">All</button>
+                <button type="button" class="chip" data-audience="user">User</button>
+                <button type="button" class="chip" data-audience="student">Student</button>
+                <button type="button" class="chip" data-audience="developer">Developer</button>
+              </div>
+              <div class="select-row">
+                <select id="nodeTypeSelect" aria-label="Filter by node type">
+                  <option value="">All types</option>
+                  <option value="guide">Guide</option>
+                  <option value="concept">Concept</option>
+                  <option value="architecture">Architecture</option>
+                  <option value="reference">Reference</option>
+                  <option value="repo">Repository</option>
+                </select>
+                <select id="repoFilterSelect" aria-label="Filter by repository">
+                  <option value="">All repos</option>
+                </select>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="includeStubsCheck" />
+                  <span>Stubs</span>
+                </label>
+              </div>
+            </div>
+            <div class="list-status" id="knowledgeListStatus"></div>
+            <div class="scroll-list" id="knowledgeResults"></div>
+          </aside>
+
+          <article class="content-pane" id="knowledgeReaderPane">
+            <div id="knowledgeContent" class="reader-body">
+              <p class="muted">Loading FreeMoCap polyrepo map…</p>
+            </div>
+          </article>
+
+          <aside class="neighbors-pane" id="knowledgeNeighborsPane">
+            <div class="pane-header">
+              <h2>Graph Links</h2>
+            </div>
+            <div class="scroll-list" id="knowledgeNeighbors">
+              <p class="muted small">Select a node or repository to inspect its directed graph edges.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view-panel" id="view-logs" role="tabpanel" hidden>
+        <div class="split-layout split-two">
+          <aside class="sidebar-pane">
+            <div class="pane-header">
+              <h2>skellylogs Files</h2>
+              <button class="btn btn-subtle btn-sm" id="loadLatestLogSummaryBtn" type="button">Latest Summary</button>
+            </div>
+            <div class="list-status" id="logDirStatus"></div>
+            <div class="scroll-list" id="logFilesList"></div>
+          </aside>
+
+          <section class="content-pane">
+            <div class="toolbar">
+              <select id="logLevelSelect" aria-label="Minimum log level">
+                <option value="">All levels</option>
+                <option value="LOOP">LOOP (3)+</option>
+                <option value="TRACE">TRACE (5)+</option>
+                <option value="DEBUG">DEBUG (10)+</option>
+                <option value="INFO">INFO (20)+</option>
+                <option value="SUCCESS">SUCCESS (22)+</option>
+                <option value="API">API (25)+</option>
+                <option value="WARNING">WARNING (30)+</option>
+                <option value="ERROR">ERROR (40)+</option>
+                <option value="CRITICAL">CRITICAL (50)</option>
+              </select>
+              <input type="text" id="logLoggerFilter" placeholder="Logger contains (e.g. skellycam)" aria-label="Filter by logger" />
+              <input type="search" id="logQueryFilter" placeholder="Message contains…" aria-label="Search log messages" />
+              <select id="logTailSelect" aria-label="Tail limit">
+                <option value="50">Last 50</option>
+                <option value="100" selected>Last 100</option>
+                <option value="250">Last 250</option>
+              </select>
+              <button class="btn btn-primary btn-sm" id="applyLogFiltersBtn" type="button">Filter</button>
+            </div>
+            <div class="level-counts-bar" id="logLevelCounts"></div>
+            <div class="log-entries" id="logEntries">
+              <p class="muted">Select a log file to inspect structured skellylogs output.</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view-panel" id="view-recordings" role="tabpanel" hidden>
+        <div class="split-layout split-two">
+          <aside class="sidebar-pane">
+            <div class="pane-header">
+              <h2>Recordings</h2>
+              <button class="btn btn-subtle btn-sm" id="reloadRecordingsBtn" type="button">Reload</button>
+            </div>
+            <div class="list-status" id="recordingsDirStatus"></div>
+            <div class="scroll-list" id="recordingsList"></div>
+          </aside>
+
+          <section class="content-pane">
+            <div id="recordingDetail" class="reader-body">
+              <p class="muted">Select a recording to inspect its folder structure, calibration metrics, and exports.</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view-panel" id="view-playground" role="tabpanel" hidden>
+        <div class="split-layout split-two">
+          <aside class="sidebar-pane">
+            <div class="pane-header">
+              <h2>Discovered MCP Surface</h2>
+            </div>
+            <div class="playground-group">
+              <h3>Tools</h3>
+              <div class="scroll-list compact" id="playgroundToolsList"></div>
+            </div>
+            <div class="playground-group">
+              <h3>Resources</h3>
+              <div class="scroll-list compact" id="playgroundResourcesList"></div>
+            </div>
+          </aside>
+
+          <section class="content-pane">
+            <div id="playgroundRunner" class="playground-runner">
+              <p class="muted">Pick any discovered tool or resource on the left to invoke it live over Streamable HTTP.</p>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="__UI_BASE__/assets/app.js" defer></script>
+</body>
+</html>

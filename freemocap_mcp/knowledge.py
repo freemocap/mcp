@@ -1,0 +1,749 @@
+"""SQLite FTS5 + directed graph knowledge index and corpus compiler."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+KNOWLEDGE_DB_ENV_VAR = "FREEMOCAP_MCP_KNOWLEDGE_DB"
+BUNDLED_KNOWLEDGE_DB_PATH = Path(__file__).parent / "data" / "knowledge.db"
+
+_FTS_TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
+_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "do",
+        "does",
+        "for",
+        "from",
+        "how",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "to",
+        "what",
+        "when",
+        "where",
+        "why",
+        "with",
+    }
+)
+
+_SCHEMA_SQL = """
+CREATE TABLE meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE repos (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    tier TEXT,
+    emoji TEXT,
+    responsibility TEXT,
+    domain TEXT,
+    repo_url TEXT,
+    route TEXT,
+    docs_path TEXT,
+    ref TEXT,
+    consumes_json TEXT NOT NULL DEFAULT '[]',
+    produces_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE nodes (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    node_type TEXT NOT NULL,
+    section TEXT NOT NULL,
+    repo_id TEXT,
+    audience_json TEXT NOT NULL DEFAULT '[]',
+    route TEXT,
+    source_path TEXT,
+    provenance TEXT,
+    is_stub INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE edges (
+    source_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    relation TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (source_id, target_id, relation)
+);
+
+CREATE INDEX idx_nodes_type ON nodes(node_type);
+CREATE INDEX idx_nodes_repo ON nodes(repo_id);
+CREATE INDEX idx_nodes_section ON nodes(section);
+CREATE INDEX idx_edges_source ON edges(source_id);
+CREATE INDEX idx_edges_target ON edges(target_id);
+CREATE INDEX idx_edges_relation ON edges(relation);
+
+CREATE VIRTUAL TABLE nodes_fts USING fts5(
+    id UNINDEXED,
+    title,
+    summary,
+    body,
+    repo_id,
+    node_type,
+    section,
+    tokenize='porter unicode61'
+);
+"""
+
+
+class BuildStats(BaseModel):
+    """Summary returned after compiling a corpus JSON into SQLite."""
+
+    db_path: str
+    schema_version: int
+    corpus_sha256: str | None = None
+    repo_count: int
+    node_count: int
+    edge_count: int
+
+
+class SearchHit(BaseModel):
+    """Single ranked hit from KnowledgeIndex.search."""
+
+    id: str
+    title: str
+    node_type: str
+    section: str
+    repo_id: str | None = None
+    audience: list[str] = Field(default_factory=list)
+    route: str | None = None
+    is_stub: bool = False
+    summary: str = ""
+    snippet: str = ""
+    score: float = 0.0
+
+
+class RelatedNodeRef(BaseModel):
+    """Directed graph neighbor attached to a node."""
+
+    direction: str
+    relation: str
+    node_id: str
+    title: str
+    node_type: str
+    repo_id: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class NodeDetail(BaseModel):
+    """Full knowledge node with optional graph neighbors."""
+
+    id: str
+    title: str
+    node_type: str
+    section: str
+    repo_id: str | None = None
+    audience: list[str] = Field(default_factory=list)
+    route: str | None = None
+    source_path: str | None = None
+    provenance: str | None = None
+    is_stub: bool = False
+    summary: str = ""
+    body: str = ""
+    truncated: bool = False
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    related: list[RelatedNodeRef] = Field(default_factory=list)
+
+
+class RepoContext(BaseModel):
+    """Structured developer/agent briefing for one FreeMoCap repository."""
+
+    id: str
+    name: str
+    tier: str | None = None
+    emoji: str | None = None
+    responsibility: str | None = None
+    domain: str | None = None
+    repo_url: str | None = None
+    route: str | None = None
+    docs_path: str | None = None
+    ref: str | None = None
+    consumes: list[str] = Field(default_factory=list)
+    produces: list[str] = Field(default_factory=list)
+    upstream_repos: list[dict[str, Any]] = Field(default_factory=list)
+    downstream_repos: list[dict[str, Any]] = Field(default_factory=list)
+    governing_nodes: list[dict[str, Any]] = Field(default_factory=list)
+    docs: list[dict[str, Any]] = Field(default_factory=list)
+
+
+def resolve_default_knowledge_db() -> Path | None:
+    """Resolve the active knowledge SQLite DB from env override or bundled package data."""
+    env_path = os.environ.get(KNOWLEDGE_DB_ENV_VAR)
+    if env_path:
+        candidate = Path(env_path)
+        return candidate if candidate.is_file() else None
+    if BUNDLED_KNOWLEDGE_DB_PATH.is_file():
+        return BUNDLED_KNOWLEDGE_DB_PATH
+    return None
+
+
+def _build_fts_queries(raw_query: str) -> list[str]:
+    tokens = [tok.lower() for tok in _FTS_TOKEN_RE.findall(raw_query)]
+    if not tokens:
+        return []
+    meaningful = [tok for tok in tokens if tok not in _STOPWORDS] or tokens
+    quoted_and = " AND ".join(f'"{tok}"*' if len(tok) >= 3 else f'"{tok}"' for tok in meaningful)
+    if len(meaningful) == 1:
+        return [quoted_and]
+    quoted_or = " OR ".join(f'"{tok}"*' if len(tok) >= 3 else f'"{tok}"' for tok in meaningful)
+    return [quoted_and, quoted_or]
+
+
+def compile_corpus_to_sqlite(corpus: dict[str, Any], db_path: Path) -> BuildStats:
+    """Compile a JSON knowledge corpus into a portable SQLite FTS5 + graph database."""
+    target = Path(db_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    repos = corpus.get("repos", [])
+    nodes = corpus.get("nodes", [])
+    edges = corpus.get("edges", [])
+    schema_version = int(corpus.get("schema_version", 1))
+    corpus_sha256 = corpus.get("corpus_sha256")
+    source_site = corpus.get("source_site", "https://docs.freemocap.org")
+
+    fd, tmp_name = tempfile.mkstemp(prefix=".knowledge_", suffix=".db.tmp", dir=str(target.parent))
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+
+    try:
+        conn = sqlite3.connect(str(tmp_path))
+        try:
+            conn.executescript(_SCHEMA_SQL)
+
+            meta_rows = {
+                "schema_version": str(schema_version),
+                "source_site": str(source_site),
+                "built_at": datetime.now(tz=UTC).isoformat(),
+                "corpus_sha256": str(corpus_sha256 or ""),
+                "repo_count": str(len(repos)),
+                "node_count": str(len(nodes)),
+                "edge_count": str(len(edges)),
+            }
+            conn.executemany("INSERT INTO meta(key, value) VALUES (?, ?)", meta_rows.items())
+
+            for repo in repos:
+                conn.execute(
+                    """
+                    INSERT INTO repos (
+                        id, name, tier, emoji, responsibility, domain,
+                        repo_url, route, docs_path, ref, consumes_json, produces_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        repo["id"],
+                        repo.get("name", repo["id"]),
+                        repo.get("tier"),
+                        repo.get("emoji"),
+                        repo.get("responsibility"),
+                        repo.get("domain"),
+                        repo.get("repo"),
+                        repo.get("route"),
+                        repo.get("docs_path"),
+                        repo.get("ref"),
+                        json.dumps(repo.get("consumes") or []),
+                        json.dumps(repo.get("produces") or []),
+                    ),
+                )
+
+            for node in nodes:
+                conn.execute(
+                    """
+                    INSERT INTO nodes (
+                        id, title, node_type, section, repo_id, audience_json,
+                        route, source_path, provenance, is_stub, summary, body, metadata_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        node["id"],
+                        node["title"],
+                        node.get("node_type", "guide"),
+                        node.get("section", "docs"),
+                        node.get("repo_id"),
+                        json.dumps(node.get("audience") or []),
+                        node.get("route"),
+                        node.get("source_path"),
+                        node.get("provenance"),
+                        1 if node.get("is_stub") else 0,
+                        node.get("summary") or "",
+                        node.get("body") or "",
+                        json.dumps(node.get("metadata") or {}),
+                    ),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO nodes_fts (id, title, summary, body, repo_id, node_type, section)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        node["id"],
+                        node["title"],
+                        node.get("summary") or "",
+                        node.get("body") or "",
+                        node.get("repo_id") or "",
+                        node.get("node_type", "guide"),
+                        node.get("section", "docs"),
+                    ),
+                )
+
+            for edge in edges:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO edges (source_id, target_id, relation, metadata_json)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        edge["source_id"],
+                        edge["target_id"],
+                        edge["relation"],
+                        json.dumps(edge.get("metadata") or {}),
+                    ),
+                )
+
+            conn.execute("INSERT INTO nodes_fts(nodes_fts) VALUES('optimize')")
+            conn.commit()
+        finally:
+            conn.close()
+
+        os.replace(tmp_path, target)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+    return BuildStats(
+        db_path=str(target),
+        schema_version=schema_version,
+        corpus_sha256=corpus_sha256,
+        repo_count=len(repos),
+        node_count=len(nodes),
+        edge_count=len(edges),
+    )
+
+
+def build_from_docs_repo(
+    docs_repo: Path,
+    out_db: Path,
+    *,
+    local_workspace: Path | None = None,
+) -> BuildStats:
+    """Run freemocap.github.io's exporter and compile its output into SQLite."""
+    exporter = Path(docs_repo) / "scripts" / "export-mcp-corpus.mjs"
+    if not exporter.is_file():
+        raise FileNotFoundError(f"Corpus exporter not found: {exporter}")
+
+    with tempfile.TemporaryDirectory(prefix="fmc_mcp_corpus_") as tmp_dir:
+        corpus_path = Path(tmp_dir) / "mcp-corpus.json"
+        cmd = ["node", str(exporter), "--out", str(corpus_path)]
+        if local_workspace is not None:
+            cmd.extend(["--local-workspace", str(local_workspace)])
+        subprocess.run(cmd, check=True)
+        corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
+        return compile_corpus_to_sqlite(corpus, out_db)
+
+
+class KnowledgeIndex:
+    """Read-only SQLite FTS5 + directed graph query client."""
+
+    def __init__(self, db_path: Path | None = None) -> None:
+        self._db_path = Path(db_path) if db_path is not None else resolve_default_knowledge_db()
+
+    @property
+    def db_path(self) -> Path | None:
+        return self._db_path
+
+    @property
+    def available(self) -> bool:
+        return self._db_path is not None and self._db_path.is_file()
+
+    def _connect(self) -> sqlite3.Connection:
+        if not self.available or self._db_path is None:
+            raise FileNotFoundError(
+                "Knowledge index database is not available. Build it with `python -m freemocap_mcp.knowledge`."
+            )
+        conn = sqlite3.connect(f"file:{self._db_path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def stats(self) -> dict[str, Any]:
+        if not self.available:
+            return {"available": False, "db_path": str(self._db_path) if self._db_path else None}
+        with self._connect() as conn:
+            meta = {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM meta")}
+        return {"available": True, "db_path": str(self._db_path), **meta}
+
+    def search(
+        self,
+        query: str,
+        *,
+        audience: str | None = None,
+        node_type: str | None = None,
+        repo: str | None = None,
+        include_stubs: bool = False,
+        limit: int = 10,
+    ) -> list[SearchHit]:
+        fts_queries = _build_fts_queries(query)
+        if not fts_queries:
+            return []
+
+        bounded_limit = max(1, min(limit, 50))
+        norm_audience = audience.strip().lower() if audience else None
+        norm_type = node_type.strip().lower() if node_type else None
+        norm_repo = repo.strip().lower() if repo else None
+
+        with self._connect() as conn:
+            for fts_expr in fts_queries:
+                clauses = ["nodes_fts MATCH ?"]
+                params: list[Any] = [fts_expr]
+                if norm_type is not None:
+                    clauses.append("LOWER(n.node_type) = ?")
+                    params.append(norm_type)
+                if norm_repo is not None:
+                    clauses.append("LOWER(COALESCE(n.repo_id, '')) = ?")
+                    params.append(norm_repo)
+                if not include_stubs:
+                    clauses.append("n.is_stub = 0")
+
+                sql = f"""
+                    SELECT
+                        n.id, n.title, n.node_type, n.section, n.repo_id,
+                        n.audience_json, n.route, n.is_stub, n.summary,
+                        snippet(nodes_fts, 3, '[', ']', '...', 24) AS snippet,
+                        bm25(nodes_fts, 0.0, 6.0, 3.0, 1.0, 2.0, 1.0, 1.0) AS rank
+                    FROM nodes_fts
+                    JOIN nodes n ON n.id = nodes_fts.id
+                    WHERE {' AND '.join(clauses)}
+                    ORDER BY rank
+                    LIMIT ?
+                """
+                # Fetch extra candidates when post-filtering on JSON audience membership.
+                fetch_limit = bounded_limit * 4 if norm_audience else bounded_limit
+                rows = conn.execute(sql, [*params, fetch_limit]).fetchall()
+
+                hits: list[SearchHit] = []
+                for row in rows:
+                    audiences = json.loads(row["audience_json"] or "[]")
+                    if norm_audience and norm_audience not in [str(a).lower() for a in audiences]:
+                        continue
+                    hits.append(
+                        SearchHit(
+                            id=row["id"],
+                            title=row["title"],
+                            node_type=row["node_type"],
+                            section=row["section"],
+                            repo_id=row["repo_id"],
+                            audience=audiences,
+                            route=row["route"],
+                            is_stub=bool(row["is_stub"]),
+                            summary=row["summary"],
+                            snippet=row["snippet"] or row["summary"],
+                            score=round(-float(row["rank"]), 4),
+                        )
+                    )
+                    if len(hits) >= bounded_limit:
+                        break
+                if hits:
+                    return hits
+        return []
+
+    def get_node(
+        self,
+        node_id: str,
+        *,
+        include_related: bool = True,
+        max_chars: int = 24_000,
+    ) -> NodeDetail | None:
+        cleaned_id = node_id.strip().lstrip("/")
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM nodes WHERE id = ?", (cleaned_id,)).fetchone()
+            if row is None:
+                return None
+
+            related: list[RelatedNodeRef] = []
+            if include_related:
+                out_rows = conn.execute(
+                    """
+                    SELECT e.relation, e.metadata_json, n.id, n.title, n.node_type, n.repo_id
+                    FROM edges e
+                    JOIN nodes n ON n.id = e.target_id
+                    WHERE e.source_id = ?
+                    ORDER BY e.relation, n.id
+                    LIMIT 40
+                    """,
+                    (cleaned_id,),
+                ).fetchall()
+                for rel_row in out_rows:
+                    related.append(
+                        RelatedNodeRef(
+                            direction="outgoing",
+                            relation=rel_row["relation"],
+                            node_id=rel_row["id"],
+                            title=rel_row["title"],
+                            node_type=rel_row["node_type"],
+                            repo_id=rel_row["repo_id"],
+                            metadata=json.loads(rel_row["metadata_json"] or "{}"),
+                        )
+                    )
+
+                in_rows = conn.execute(
+                    """
+                    SELECT e.relation, e.metadata_json, n.id, n.title, n.node_type, n.repo_id
+                    FROM edges e
+                    JOIN nodes n ON n.id = e.source_id
+                    WHERE e.target_id = ?
+                    ORDER BY e.relation, n.id
+                    LIMIT 40
+                    """,
+                    (cleaned_id,),
+                ).fetchall()
+                for rel_row in in_rows:
+                    related.append(
+                        RelatedNodeRef(
+                            direction="incoming",
+                            relation=rel_row["relation"],
+                            node_id=rel_row["id"],
+                            title=rel_row["title"],
+                            node_type=rel_row["node_type"],
+                            repo_id=rel_row["repo_id"],
+                            metadata=json.loads(rel_row["metadata_json"] or "{}"),
+                        )
+                    )
+
+            body = row["body"] or ""
+            budget = max(1_000, min(max_chars, 100_000))
+            truncated = len(body) > budget
+            if truncated:
+                body = body[:budget].rstrip() + "\n\n...[truncated]"
+
+            return NodeDetail(
+                id=row["id"],
+                title=row["title"],
+                node_type=row["node_type"],
+                section=row["section"],
+                repo_id=row["repo_id"],
+                audience=json.loads(row["audience_json"] or "[]"),
+                route=row["route"],
+                source_path=row["source_path"],
+                provenance=row["provenance"],
+                is_stub=bool(row["is_stub"]),
+                summary=row["summary"],
+                body=body,
+                truncated=truncated,
+                metadata=json.loads(row["metadata_json"] or "{}"),
+                related=related,
+            )
+
+    def get_repo_context(self, repo_id: str) -> RepoContext | None:
+        cleaned = repo_id.strip().lower()
+        with self._connect() as conn:
+            repo_row = conn.execute("SELECT * FROM repos WHERE LOWER(id) = ?", (cleaned,)).fetchone()
+            if repo_row is None:
+                return None
+
+            canonical_id = repo_row["id"]
+            repo_node_id = f"repo/{canonical_id}"
+
+            upstream = [
+                {
+                    "repo_id": row["id"].removeprefix("repo/"),
+                    "title": row["title"],
+                    "artifact": json.loads(row["metadata_json"] or "{}").get("artifact"),
+                }
+                for row in conn.execute(
+                    """
+                    SELECT n.id, n.title, e.metadata_json
+                    FROM edges e
+                    JOIN nodes n ON n.id = e.source_id
+                    WHERE e.target_id = ? AND e.relation = 'feeds_data_to'
+                    ORDER BY n.id
+                    """,
+                    (repo_node_id,),
+                ).fetchall()
+            ]
+            downstream = [
+                {
+                    "repo_id": row["id"].removeprefix("repo/"),
+                    "title": row["title"],
+                    "artifact": json.loads(row["metadata_json"] or "{}").get("artifact"),
+                }
+                for row in conn.execute(
+                    """
+                    SELECT n.id, n.title, e.metadata_json
+                    FROM edges e
+                    JOIN nodes n ON n.id = e.target_id
+                    WHERE e.source_id = ? AND e.relation = 'feeds_data_to'
+                    ORDER BY n.id
+                    """,
+                    (repo_node_id,),
+                ).fetchall()
+            ]
+
+            governing = [
+                {
+                    "node_id": row["id"],
+                    "title": row["title"],
+                    "node_type": row["node_type"],
+                    "relation": row["relation"],
+                    "summary": row["summary"],
+                }
+                for row in conn.execute(
+                    """
+                    SELECT n.id, n.title, n.node_type, e.relation, n.summary
+                    FROM edges e
+                    JOIN nodes n ON n.id = e.source_id
+                    WHERE e.target_id = ? AND e.relation IN ('governs', 'justified_by')
+                    ORDER BY n.node_type, n.id
+                    """,
+                    (repo_node_id,),
+                ).fetchall()
+            ]
+
+            doc_rows = conn.execute(
+                """
+                SELECT id, title, node_type, section, route, is_stub, summary
+                FROM nodes
+                WHERE repo_id = ? AND node_type != 'repo'
+                ORDER BY is_stub ASC, section ASC, id ASC
+                LIMIT 50
+                """,
+                (canonical_id,),
+            ).fetchall()
+            docs = [
+                {
+                    "node_id": row["id"],
+                    "title": row["title"],
+                    "node_type": row["node_type"],
+                    "section": row["section"],
+                    "route": row["route"],
+                    "is_stub": bool(row["is_stub"]),
+                    "summary": row["summary"],
+                }
+                for row in doc_rows
+            ]
+
+            return RepoContext(
+                id=canonical_id,
+                name=repo_row["name"],
+                tier=repo_row["tier"],
+                emoji=repo_row["emoji"],
+                responsibility=repo_row["responsibility"],
+                domain=repo_row["domain"],
+                repo_url=repo_row["repo_url"],
+                route=repo_row["route"],
+                docs_path=repo_row["docs_path"],
+                ref=repo_row["ref"],
+                consumes=json.loads(repo_row["consumes_json"] or "[]"),
+                produces=json.loads(repo_row["produces_json"] or "[]"),
+                upstream_repos=upstream,
+                downstream_repos=downstream,
+                governing_nodes=governing,
+                docs=docs,
+            )
+
+    def format_polyrepo_map(self) -> str:
+        if not self.available:
+            return (
+                "# FreeMoCap Polyrepo Map\n\n"
+                "Knowledge index not built yet. Run `python -m freemocap_mcp.knowledge --docs-repo <path>`."
+            )
+
+        with self._connect() as conn:
+            meta = {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM meta")}
+            repos = conn.execute("SELECT * FROM repos ORDER BY CASE tier WHEN 'core' THEN 0 WHEN 'pantheon' THEN 1 ELSE 2 END, id").fetchall()
+            section_counts = conn.execute(
+                "SELECT section, COUNT(*) AS cnt FROM nodes WHERE is_stub = 0 GROUP BY section ORDER BY section"
+            ).fetchall()
+
+        lines = [
+            "# FreeMoCap Polyrepo Architecture Map",
+            "",
+            f"- **Source:** {meta.get('source_site', 'https://docs.freemocap.org')}",
+            f"- **Indexed nodes:** {meta.get('node_count', '0')} | **Edges:** {meta.get('edge_count', '0')}",
+            "- **Non-stub sections:** "
+            + ", ".join(f"{row['section']} ({row['cnt']})" for row in section_counts),
+            "",
+            "| Repo | Tier | Responsibility | Consumes | Produces |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for repo in repos:
+            consumes = ", ".join(json.loads(repo["consumes_json"] or "[]")) or "—"
+            produces = ", ".join(json.loads(repo["produces_json"] or "[]")) or "—"
+            emoji = f"{repo['emoji']} " if repo["emoji"] else ""
+            lines.append(
+                f"| {emoji}`{repo['id']}` ({repo['name']}) | {repo['tier'] or '—'} | "
+                f"{repo['responsibility'] or '—'} | {consumes} | {produces} |"
+            )
+
+        lines.extend(
+            [
+                "",
+                "Use `get_repo_context(repo_id)` for any repository's boundaries, data contracts, and docs, "
+                "or `search_knowledge(query)` to search guides, concepts, and architecture notes.",
+            ]
+        )
+        return "\n".join(lines)
+
+
+def _cli(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build freemocap-mcp SQLite knowledge index.")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--corpus", type=Path, help="Path to an exported mcp-corpus.json file.")
+    group.add_argument("--docs-repo", type=Path, help="Path to freemocap.github.io checkout.")
+    parser.add_argument(
+        "--local-workspace",
+        type=Path,
+        default=None,
+        help="Optional polyrepo repos/ path for reading sibling sub-repo docs without network.",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=BUNDLED_KNOWLEDGE_DB_PATH,
+        help=f"Output SQLite database path (default: {BUNDLED_KNOWLEDGE_DB_PATH}).",
+    )
+    args = parser.parse_args(argv)
+
+    if args.corpus is not None:
+        corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
+        stats = compile_corpus_to_sqlite(corpus, args.out)
+    else:
+        stats = build_from_docs_repo(args.docs_repo, args.out, local_workspace=args.local_workspace)
+
+    print(
+        f"Compiled knowledge DB: {stats.repo_count} repos, {stats.node_count} nodes, "
+        f"{stats.edge_count} edges -> {stats.db_path}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())
