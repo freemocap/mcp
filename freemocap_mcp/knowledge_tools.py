@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from urllib.parse import unquote
 
@@ -175,6 +176,11 @@ def register_knowledge_tools(mcp: FastMCP, index: KnowledgeIndex) -> None:
     def invariants_resource() -> str:
         """Consolidated non-negotiable engineering invariants and guiding philosophy."""
         return index.format_invariants_resource()
+
+    @mcp.resource("freemocap://graph.json")
+    def graph_json_resource() -> str:
+        """Full knowledge & Soul graph JSON (nodes, directed edges, degrees) for visual explorers."""
+        return json.dumps(index.export_graph_payload(include_stubs=True), indent=2)
 
     @mcp.resource("freemocap://node/{node_id}")
     def node_resource_single(node_id: str) -> str:

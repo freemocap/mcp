@@ -6,13 +6,14 @@ audience: [user, student, developer, ai]
 repos: [freemocap, skellyforge, skellycam]
 provenance: canonical
 status: active
+tags: [soul/diagnostic, era/v2-2025-2026, status/active]
 summary: Practical checklist for diagnosing bad calibrations, evaluating reprojection error, avoiding orphan cameras, and checking recording health with FreeMoCap MCP tools.
 troubleshoots:
   - concepts/calibration
   - repo/freemocap
   - repo/skellyforge
 derived_from:
-  - source/2026-10-15-dev-update
+  - "[[2026-10-15-dev-update]]"
 sources:
   - kind: youtube
     title: "FreeMoCap Dev Update - 2026-10-15 (ChArUco calibration overlap walkthrough)"

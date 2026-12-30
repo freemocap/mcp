@@ -6,10 +6,11 @@ audience: [user, student, developer, ai]
 repos: [freemocap]
 provenance: canonical
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 summary: FreeMoCap exists to put research-grade, markerless 3D human movement measurement into everyone's hands for free — bridging professional science and a 13-year-old artist with no technical training.
 derived_from:
-  - source/2022-this-is-freemocap
-  - source/2026-state-of-the-skelly
+  - "[[2022-this-is-freemocap]]"
+  - "[[2026-state-of-the-skelly]]"
 sources:
   - kind: youtube
     title: "This is FreeMoCap"

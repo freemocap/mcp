@@ -6,6 +6,7 @@ audience: [student, user, developer]
 repos: [freemocap]
 provenance: distilled-from-university
 status: active
+tags: [soul/concept, era/v2-2025-2026, status/active]
 summary: Structured 3-level learning path (1000 Intro -> 2000 Optimization -> 3000 Tech/Science/Art specialization) derived from FreeMoCap University and linked to live FreeMoCap concepts and lectures.
 explains:
   - concepts/index
@@ -13,7 +14,7 @@ explains:
   - concepts/calibration
   - concepts/triangulation
 justified_by:
-  - philosophy/mission-and-open-science
+  - "[[mission-and-open-science]]"
 sources:
   - kind: local-repo
     title: "FreeMoCap University — curriculum-map.md (55 modules across 1000/2000/3000 levels)"

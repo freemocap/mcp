@@ -6,14 +6,15 @@ audience: [user, student, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: FreeMoCap's AI philosophy from SkellyBot, TreeBloomer, and HMN courses — autological open-box tools, predictable context control, "greased rails into the middle of the hard part", living Knowledge Trees, and banning AI grading.
 justified_by:
-  - philosophy/mission-and-open-science
-  - philosophy/knowledge-free-labor-expensive
-  - philosophy/covert-education-and-ethical-access
+  - "[[mission-and-open-science]]"
+  - "[[knowledge-free-labor-expensive]]"
+  - "[[covert-education-and-ethical-access]]"
 derived_from:
-  - source/2022-2025-setup-qa-kinematics-and-skellybot
+  - "[[2022-2025-setup-qa-kinematics-and-skellybot]]"
 sources:
   - kind: youtube
     title: "AI Technology in Education [SkellyBot] (2024-10-04)"

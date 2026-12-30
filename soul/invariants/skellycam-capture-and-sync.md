@@ -6,16 +6,17 @@ audience: [developer, ai]
 repos: [skellycam, freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/invariant, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Never drop recorded frames for UI/tracking lag, never pickle images over multiprocessing queues or validate hot frames with Pydantic, always write video per camera worker, and log synchronous perf_counter_ns timestamps.
 governs:
   - repo/skellycam
   - repo/freemocap
 justified_by:
-  - philosophy/commodity-hardware-and-v2-evolution
-  - philosophy/mission-and-open-science
+  - "[[commodity-hardware-and-v2-evolution]]"
+  - "[[mission-and-open-science]]"
 derived_from:
-  - source/2025-2026-v2-engineering-livestreams
+  - "[[2025-2026-v2-engineering-livestreams]]"
 sources:
   - kind: youtube
     title: "[Livestream 2025-08-14] - SkellyCam 2.0 Deep Dive"

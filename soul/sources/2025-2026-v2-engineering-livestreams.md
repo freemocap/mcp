@@ -6,13 +6,14 @@ audience: [developer, ai]
 repos: [freemocap, skellycam, skellytracker, skellyforge]
 provenance: distilled-from-video
 status: active
+tags: [soul/source, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Master source index for all 8 Stratum B engineering deep-dives (Feb 2025 – Oct 2026) covering SkellyCam 2.0, shared-memory ring buffers, React/Electron UI planning, typed data-flow graphs, Parquet SSOT, and the Whiteboard Defense.
 related:
-  - invariant/skellycam-capture-and-sync
-  - invariant/truth-preserving-pipeline-and-ui
-  - invariant/self-describing-transport
-  - invariant/thin-core-standalone-subskellies
+  - "[[skellycam-capture-and-sync]]"
+  - "[[truth-preserving-pipeline-and-ui]]"
+  - "[[self-describing-transport]]"
+  - "[[thin-core-standalone-subskellies]]"
 sources:
   - kind: youtube
     title: "SkellyCam v2.0 - Proof of concept achieved! (2025-02-25)"

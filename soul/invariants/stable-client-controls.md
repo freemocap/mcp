@@ -6,13 +6,14 @@ audience: [developer, ai]
 repos: [freemocap]
 provenance: canonical
 status: active
+tags: [soul/invariant, era/v2-2025-2026, status/active]
 summary: A remembered client error must never disable a control, rename an action to Retry, or block fresh recovery after a failure, server restart, or reconnect.
 governs:
   - repo/freemocap
   - build/frontend
 justified_by:
-  - philosophy/mission-and-open-science
-  - philosophy/knowledge-free-labor-expensive
+  - "[[mission-and-open-science]]"
+  - "[[knowledge-free-labor-expensive]]"
 sources:
   - kind: repo-rule
     title: "FreeMoCap AGENTS.md — Client recovery and stable controls"

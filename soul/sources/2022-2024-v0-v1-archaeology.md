@@ -6,11 +6,12 @@ audience: [developer, ai]
 repos: [freemocap, skellycam, skellyblender]
 provenance: distilled-from-video
 status: historical
+tags: [soul/source, era/v1-2023-2025, status/historical]
 era: v1-2023-2025
 summary: Historical source index of Stratum E engineering streams (2022 Alpha GUI, CSV migration, 2024 PR reviews, Pipeline Planning, Time-to-Skeleton, Cat DeepLabCut mocap, and Blender Add-on reviews) explaining why v2 replaced v1.
 related:
-  - philosophy/v0-v1-lessons-and-engineering-culture
-  - philosophy/commodity-hardware-and-v2-evolution
+  - "[[v0-v1-lessons-and-engineering-culture]]"
+  - "[[commodity-hardware-and-v2-evolution]]"
 sources:
   - kind: youtube
     title: "Chatting about freemocap alpha gui (2022-09-14)"

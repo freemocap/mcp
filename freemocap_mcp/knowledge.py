@@ -1019,6 +1019,64 @@ class KnowledgeIndex:
         lines.append("Use `get_node(node_id)` to read the full rationale and cited video/doc provenance for any entry.")
         return "\n".join(lines)
 
+    def export_graph_payload(self, *, include_stubs: bool = True) -> dict[str, Any]:
+        """Export lightweight graph nodes and directed edges for force-directed visualization."""
+        if not self.available:
+            return {"available": False, "nodes": [], "edges": [], "stats": {}}
+
+        with self._connect() as conn:
+            node_rows = conn.execute(
+                """
+                SELECT id, title, node_type, section, repo_id, is_stub, summary, metadata_json
+                FROM nodes
+                ORDER BY id
+                """
+            ).fetchall()
+            edge_rows = conn.execute(
+                "SELECT source_id, target_id, relation FROM edges ORDER BY source_id, relation, target_id"
+            ).fetchall()
+
+        kept_nodes: list[dict[str, Any]] = []
+        valid_ids: set[str] = set()
+        for row in node_rows:
+            if not include_stubs and row["is_stub"]:
+                continue
+            meta = json.loads(row["metadata_json"] or "{}")
+            valid_ids.add(row["id"])
+            kept_nodes.append(
+                {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "node_type": row["node_type"],
+                    "section": row["section"],
+                    "repo_id": row["repo_id"],
+                    "is_stub": bool(row["is_stub"]),
+                    "status": str(meta.get("status") or "active"),
+                    "era": str(meta.get("era") or ""),
+                    "summary": row["summary"] or "",
+                    "degree": 0,
+                }
+            )
+
+        degree_by_id: dict[str, int] = {n["id"]: 0 for n in kept_nodes}
+        kept_edges: list[dict[str, str]] = []
+        for row in edge_rows:
+            src, tgt = row["source_id"], row["target_id"]
+            if src in valid_ids and tgt in valid_ids:
+                kept_edges.append({"source": src, "target": tgt, "relation": row["relation"]})
+                degree_by_id[src] += 1
+                degree_by_id[tgt] += 1
+
+        for node in kept_nodes:
+            node["degree"] = degree_by_id[node["id"]]
+
+        return {
+            "available": True,
+            "stats": {"node_count": len(kept_nodes), "edge_count": len(kept_edges)},
+            "nodes": kept_nodes,
+            "edges": kept_edges,
+        }
+
     def format_polyrepo_map(self) -> str:
         if not self.available:
             return (

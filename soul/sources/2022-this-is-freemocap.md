@@ -6,10 +6,11 @@ audience: [user, student, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/source, era/v2-2025-2026, status/active]
 summary: Jon Matthis's iconic 3-minute manifesto introducing FreeMoCap's mission to make research-grade 3D motion capture free, transparent, and usable by everyone.
 related:
-  - philosophy/mission-and-open-science
-  - philosophy/jon-matthis-and-origin-story
+  - "[[mission-and-open-science]]"
+  - "[[jon-matthis-and-origin-story]]"
 sources:
   - kind: youtube
     title: "This is FreeMoCap"

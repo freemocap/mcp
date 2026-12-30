@@ -6,6 +6,7 @@ audience: [user, student, developer, ai]
 repos: [freemocap, skellycam, skellytracker, skellyforge]
 provenance: distilled-from-video
 status: active
+tags: [soul/diagnostic, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: End-to-end field guide distilled from FreeMoCap setup sessions, Q&As, and kinematic workshops — covering USB ports, portrait camera arcs, exposure, clothing, ChArUco sweeping, and Python post-processing pitfalls.
 troubleshoots:
@@ -15,7 +16,7 @@ troubleshoots:
   - repo/skellycam
   - repo/freemocap
 derived_from:
-  - source/2022-2025-setup-qa-kinematics-and-skellybot
+  - "[[2022-2025-setup-qa-kinematics-and-skellybot]]"
 sources:
   - kind: youtube
     title: "Helping set up Steen Harsted's FreeMoCap station! (2023-01-07)"

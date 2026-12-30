@@ -6,6 +6,7 @@ audience: [developer, student, ai]
 repos: [freemocap, skellytracker, skellyforge]
 provenance: distilled-from-video
 status: active
+tags: [soul/invariant, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Keep ML inference strictly in visually verifiable 2D detection, preserve CPU-only post-hoc accessibility, never rely on browser video elements for synchronized frame playback, and always show real disk paths in the UI.
 governs:
@@ -13,10 +14,10 @@ governs:
   - repo/skellytracker
   - repo/skellyforge
 justified_by:
-  - philosophy/mission-and-open-science
-  - philosophy/covert-education-and-ethical-access
+  - "[[mission-and-open-science]]"
+  - "[[covert-education-and-ethical-access]]"
 derived_from:
-  - source/2025-2026-v2-engineering-livestreams
+  - "[[2025-2026-v2-engineering-livestreams]]"
 sources:
   - kind: youtube
     title: "[2025-08-07 - Livestream] Truth-Preserving Operations"

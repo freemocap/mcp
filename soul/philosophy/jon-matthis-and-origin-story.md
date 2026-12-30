@@ -6,11 +6,12 @@ audience: [user, student, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 summary: How FreeMoCap grew from Jon Matthis's 2020 pandemic research crisis into a global open-source ecosystem, alongside his teaching philosophy and the Whiteboard Defense for AI-assisted engineering.
 derived_from:
-  - source/2026-state-of-the-skelly
-  - source/2022-this-is-freemocap
-  - source/2026-10-15-dev-update
+  - "[[2026-state-of-the-skelly]]"
+  - "[[2022-this-is-freemocap]]"
+  - "[[2026-10-15-dev-update]]"
 sources:
   - kind: youtube
     title: "2026 State of the Skelly Address"

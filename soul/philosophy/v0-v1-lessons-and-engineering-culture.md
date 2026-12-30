@@ -6,18 +6,19 @@ audience: [developer, student, ai]
 repos: [freemocap, skellycam, skellyforge, skellyblender]
 provenance: distilled-from-video
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Why v1 hit architectural walls ("1.0 logjam", PyQt concurrent Python, gui_state tendrils, opaque .npy arrays) and the enduring engineering norms forged from them — computation over inference, stage observability, Time-to-Skeleton, pure-visualization Blender terminus, and readable net-negative PRs.
 governs:
   - repo/freemocap
   - repo/skellyblender
 justified_by:
-  - philosophy/mission-and-open-science
-  - philosophy/knowledge-free-labor-expensive
+  - "[[mission-and-open-science]]"
+  - "[[knowledge-free-labor-expensive]]"
 derived_from:
-  - source/2022-2024-v0-v1-archaeology
+  - "[[2022-2024-v0-v1-archaeology]]"
 supersedes:
-  - source/2022-2024-v0-v1-archaeology
+  - "[[2022-2024-v0-v1-archaeology]]"
 sources:
   - kind: youtube
     title: "FreeMoCap Pipeline Planning - 0 (Computation over Inference)"

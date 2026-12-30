@@ -317,6 +317,7 @@
     selectedRecordingId: null,
     logsLoaded: false,
     recordingsLoaded: false,
+    graphLoaded: false,
   };
 
   // DOM references
@@ -398,7 +399,9 @@
       panel.classList.toggle("is-active", active);
     });
 
-    if (viewName === "logs" && !state.logsLoaded) {
+    if (viewName === "graph") {
+      await loadGraphView();
+    } else if (viewName === "logs" && !state.logsLoaded) {
       await loadLogsView();
     } else if (viewName === "recordings" && !state.recordingsLoaded) {
       await loadRecordingsView();
@@ -798,6 +801,539 @@
     } catch (err) {
       $("knowledgeListStatus").textContent = "Search failed";
       showError(`Knowledge search failed: ${err.message}`);
+    }
+  }
+
+  /* ---- Interactive Canvas Force-Directed Graph View ---- */
+
+  const GRAPH_TYPE_META = [
+    { key: "repo", label: "Repos", color: "#4cafb4" },
+    { key: "invariant", label: "Invariants", color: "#f0b071" },
+    { key: "philosophy", label: "Philosophy", color: "#b695f8" },
+    { key: "concept", label: "Concepts", color: "#70d269" },
+    { key: "diagnostic", label: "Diagnostics", color: "#f56e6f" },
+    { key: "source", label: "Sources", color: "#86c2c5" },
+    { key: "doc", label: "Docs", color: "#6e888a" },
+  ];
+
+  function graphBucketForNode(node) {
+    if (node.node_type === "repo") return "repo";
+    if (node.node_type === "invariant") return "invariant";
+    if (node.node_type === "philosophy") return "philosophy";
+    if (node.node_type === "concept") return "concept";
+    if (node.node_type === "diagnostic") return "diagnostic";
+    if (node.node_type === "source") return "source";
+    return "doc";
+  }
+
+  function graphColorForNode(node) {
+    if (node.is_stub) return "#4c595a";
+    if (node.status === "historical" || node.status === "superseded") return "#7e8a8b";
+    const bucket = graphBucketForNode(node);
+    const meta = GRAPH_TYPE_META.find((m) => m.key === bucket);
+    return meta ? meta.color : "#6e888a";
+  }
+
+  const graphSim = {
+    rawNodes: [],
+    rawEdges: [],
+    nodes: [],
+    edges: [],
+    nodeMap: new Map(),
+    adj: new Map(),
+    enabledBuckets: new Set(GRAPH_TYPE_META.map((m) => m.key)),
+    soulOnly: false,
+    showStubs: false,
+    searchQuery: "",
+    camX: 0,
+    camY: 0,
+    zoom: 0.85,
+    hoveredId: null,
+    selectedId: null,
+    draggedNode: null,
+    panning: false,
+    panStartX: 0,
+    panStartY: 0,
+    camStartX: 0,
+    camStartY: 0,
+    alpha: 0,
+    rafId: null,
+    wired: false,
+  };
+
+  function renderGraphLegendChips() {
+    const container = $("graphTypeFilters");
+    if (!container) return;
+    container.innerHTML = GRAPH_TYPE_META.map((m) => {
+      const active = graphSim.enabledBuckets.has(m.key);
+      return `<button type="button" class="chip ${active ? "is-active" : ""}" data-graph-bucket="${m.key}"><span class="graph-legend-dot" style="background:${m.color}"></span>${m.label}</button>`;
+    }).join("");
+    container.querySelectorAll("[data-graph-bucket]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.graphBucket;
+        if (graphSim.enabledBuckets.has(key)) graphSim.enabledBuckets.delete(key);
+        else graphSim.enabledBuckets.add(key);
+        renderGraphLegendChips();
+        rebuildGraphSimulation();
+      });
+    });
+  }
+
+  function rebuildGraphSimulation() {
+    const prevPositions = new Map(graphSim.nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+    const filteredNodes = graphSim.rawNodes.filter((n) => {
+      if (!graphSim.showStubs && n.is_stub) return false;
+      if (graphSim.soulOnly && n.section !== "soul" && n.node_type !== "repo") return false;
+      if (!graphSim.enabledBuckets.has(graphBucketForNode(n))) return false;
+      return true;
+    });
+
+    const nCount = filteredNodes.length;
+    const nodes = filteredNodes.map((n, idx) => {
+      const prev = prevPositions.get(n.id);
+      const angle = (idx / Math.max(1, nCount)) * Math.PI * 2;
+      const ring = n.node_type === "repo" ? 130 : n.section === "soul" ? 230 : 340 + (idx % 5) * 32;
+      return {
+        ...n,
+        x: prev ? prev.x : Math.cos(angle) * ring,
+        y: prev ? prev.y : Math.sin(angle) * ring,
+        vx: 0,
+        vy: 0,
+        r: n.node_type === "repo" ? 11 : Math.max(4.5, Math.min(9.5, 4.2 + Math.sqrt(n.degree || 1) * 1.15)),
+        color: graphColorForNode(n),
+      };
+    });
+
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const edges = [];
+    const adj = new Map(nodes.map((n) => [n.id, new Set()]));
+    for (const e of graphSim.rawEdges) {
+      const s = nodeMap.get(e.source);
+      const t = nodeMap.get(e.target);
+      if (s && t) {
+        edges.push({ source: s, target: t, relation: e.relation });
+        adj.get(s.id).add(t.id);
+        adj.get(t.id).add(s.id);
+      }
+    }
+
+    graphSim.nodes = nodes;
+    graphSim.edges = edges;
+    graphSim.nodeMap = nodeMap;
+    graphSim.adj = adj;
+    graphSim.alpha = 1.0;
+
+    if (graphSim.selectedId && !nodeMap.has(graphSim.selectedId)) {
+      graphSim.selectedId = null;
+      renderGraphInspector(null);
+    }
+    updateGraphHud();
+    kickGraphLoop();
+  }
+
+  function updateGraphHud() {
+    const hud = $("graphHud");
+    if (!hud) return;
+    hud.textContent = `${graphSim.nodes.length} nodes · ${graphSim.edges.length} edges · drag nodes to pin · scroll to zoom`;
+  }
+
+  function screenToWorld(canvas, sx, sy) {
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    return {
+      x: (sx - cx) / graphSim.zoom + graphSim.camX,
+      y: (sy - cy) / graphSim.zoom + graphSim.camY,
+    };
+  }
+
+  function hitTestGraphNode(wx, wy) {
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = graphSim.nodes.length - 1; i >= 0; i--) {
+      const n = graphSim.nodes[i];
+      const dx = wx - n.x;
+      const dy = wy - n.y;
+      const hitR = n.r + 6 / Math.max(0.4, graphSim.zoom);
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= hitR * hitR && d2 < bestDist) {
+        best = n;
+        bestDist = d2;
+      }
+    }
+    return best;
+  }
+
+  function stepGraphPhysics() {
+    const nodes = graphSim.nodes;
+    const edges = graphSim.edges;
+    const n = nodes.length;
+    if (!n || graphSim.alpha < 0.008) return false;
+
+    const repulse = 2600;
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      // Gentle gravity toward center.
+      a.vx -= a.x * 0.0032 * graphSim.alpha;
+      a.vy -= a.y * 0.0032 * graphSim.alpha;
+      for (let j = i + 1; j < n; j++) {
+        const b = nodes[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let dist2 = dx * dx + dy * dy + 25;
+        if (dist2 > 180000) continue;
+        const dist = Math.sqrt(dist2);
+        const force = (repulse / dist2) * graphSim.alpha;
+        const fx = (dx / dist) * force;
+        const fy = (dy / dist) * force;
+        a.vx -= fx;
+        a.vy -= fy;
+        b.vx += fx;
+        b.vy += fy;
+      }
+    }
+
+    const idealLen = 92;
+    for (const e of edges) {
+      const dx = e.target.x - e.source.x;
+      const dy = e.target.y - e.source.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      const pull = (dist - idealLen) * 0.018 * graphSim.alpha;
+      const fx = (dx / dist) * pull;
+      const fy = (dy / dist) * pull;
+      e.source.vx += fx;
+      e.source.vy += fy;
+      e.target.vx -= fx;
+      e.target.vy -= fy;
+    }
+
+    for (const node of nodes) {
+      if (node === graphSim.draggedNode) {
+        node.vx = 0;
+        node.vy = 0;
+        continue;
+      }
+      node.vx *= 0.84;
+      node.vy *= 0.84;
+      const maxV = 18;
+      node.vx = Math.max(-maxV, Math.min(maxV, node.vx));
+      node.vy = Math.max(-maxV, Math.min(maxV, node.vy));
+      node.x += node.vx;
+      node.y += node.vy;
+    }
+
+    graphSim.alpha *= 0.985;
+    return true;
+  }
+
+  function drawGraphCanvas() {
+    const canvas = $("graphCanvas");
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.floor(rect.width * dpr);
+    const h = Math.floor(rect.height * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#121c1c";
+    ctx.fillRect(0, 0, rect.width, rect.height);
+
+    ctx.save();
+    ctx.translate(rect.width / 2, rect.height / 2);
+    ctx.scale(graphSim.zoom, graphSim.zoom);
+    ctx.translate(-graphSim.camX, -graphSim.camY);
+
+    const focusId = graphSim.hoveredId || graphSim.selectedId;
+    const focusNeighbors = focusId ? graphSim.adj.get(focusId) || new Set() : null;
+    const q = graphSim.searchQuery.trim().toLowerCase();
+
+    // Draw edges
+    for (const e of graphSim.edges) {
+      const touchesFocus = focusId && (e.source.id === focusId || e.target.id === focusId);
+      ctx.beginPath();
+      ctx.moveTo(e.source.x, e.source.y);
+      ctx.lineTo(e.target.x, e.target.y);
+      if (focusId) {
+        ctx.strokeStyle = touchesFocus ? "rgba(134, 194, 197, 0.78)" : "rgba(68, 79, 79, 0.14)";
+        ctx.lineWidth = touchesFocus ? 1.5 / graphSim.zoom : 0.7 / graphSim.zoom;
+      } else {
+        ctx.strokeStyle =
+          e.relation === "governs" || e.relation === "supersedes"
+            ? "rgba(240, 176, 113, 0.34)"
+            : "rgba(92, 116, 118, 0.28)";
+        ctx.lineWidth = 0.9 / graphSim.zoom;
+      }
+      ctx.stroke();
+
+      if (touchesFocus) {
+        const angle = Math.atan2(e.target.y - e.source.y, e.target.x - e.source.x);
+        const ax = e.target.x - Math.cos(angle) * (e.target.r + 3);
+        const ay = e.target.y - Math.sin(angle) * (e.target.r + 3);
+        const head = 6 / Math.max(0.55, graphSim.zoom);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(ax - head * Math.cos(angle - 0.45), ay - head * Math.sin(angle - 0.45));
+        ctx.lineTo(ax - head * Math.cos(angle + 0.45), ay - head * Math.sin(angle + 0.45));
+        ctx.closePath();
+        ctx.fillStyle = "rgba(134, 194, 197, 0.9)";
+        ctx.fill();
+      }
+    }
+
+    // Draw nodes & selective labels
+    const showLabelsThreshold = graphSim.zoom >= 1.05;
+    for (const node of graphSim.nodes) {
+      const isFocus = node.id === focusId;
+      const isNeighbor = focusNeighbors ? focusNeighbors.has(node.id) : false;
+      const matchesSearch = q && (node.title.toLowerCase().includes(q) || node.id.toLowerCase().includes(q));
+      const dimmed = (focusId && !isFocus && !isNeighbor) || (q && !matchesSearch && !isFocus);
+
+      ctx.globalAlpha = dimmed ? 0.18 : 1.0;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
+      ctx.fillStyle = node.color;
+      ctx.fill();
+
+      if (isFocus || matchesSearch || node.id === graphSim.selectedId) {
+        ctx.lineWidth = 2.2 / graphSim.zoom;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+      }
+
+      const showLabel =
+        isFocus ||
+        isNeighbor ||
+        matchesSearch ||
+        node.node_type === "repo" ||
+        node.node_type === "invariant" ||
+        (showLabelsThreshold && node.section === "soul") ||
+        graphSim.zoom >= 1.55;
+      if (showLabel) {
+        const fontSize = Math.max(9, Math.min(13, 11 / Math.max(0.7, Math.sqrt(graphSim.zoom))));
+        ctx.font = `${isFocus || node.node_type === "repo" ? "600" : "400"} ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+        ctx.fillStyle = isFocus ? "#ffffff" : "#e1e5e5";
+        const label = node.title.length > 34 && !isFocus ? node.title.slice(0, 32) + "…" : node.title;
+        ctx.fillText(label, node.x + node.r + 4, node.y + fontSize * 0.35);
+      }
+    }
+    ctx.globalAlpha = 1.0;
+    ctx.restore();
+  }
+
+  function kickGraphLoop() {
+    if (graphSim.rafId !== null) return;
+    const tick = () => {
+      graphSim.rafId = null;
+      if (state.activeView !== "graph") return;
+      const moved = stepGraphPhysics();
+      drawGraphCanvas();
+      if (moved || graphSim.draggedNode || graphSim.panning) {
+        graphSim.rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    graphSim.rafId = window.requestAnimationFrame(tick);
+  }
+
+  function renderGraphInspector(node) {
+    const body = $("graphInspectorBody");
+    if (!body) return;
+    if (!node) {
+      body.innerHTML =
+        '<p class="muted small" style="padding: 8px;">Click any node on the force-directed graph to inspect its summary, metadata, and directed connections.</p>';
+      return;
+    }
+
+    const outEdges = graphSim.edges.filter((e) => e.source.id === node.id);
+    const inEdges = graphSim.edges.filter((e) => e.target.id === node.id);
+
+    const connHtml = (items, dir) =>
+      items
+        .map((e) => {
+          const other = dir === "out" ? e.target : e.source;
+          return `<button type="button" class="list-item" data-graph-focus="${escapeHtml(other.id)}">
+            <span class="list-item-title">${escapeHtml(other.title)}</span>
+            <span class="list-item-meta"><code>${dir === "out" ? "→" : "←"} ${escapeHtml(e.relation)}</code><span>${escapeHtml(other.node_type)}</span></span>
+          </button>`;
+        })
+        .join("");
+
+    body.innerHTML = `
+      <div class="graph-inspector-card">
+        <h3>${escapeHtml(node.title)}</h3>
+        <div class="meta-strip" style="margin-bottom: 10px; padding-bottom: 10px;">
+          <span class="badge badge-teal">${escapeHtml(node.node_type)}</span>
+          <span class="badge">${escapeHtml(node.section)}</span>
+          ${node.status ? `<span class="badge ${node.status === "active" ? "badge-good" : "badge-warn"}">${escapeHtml(node.status)}</span>` : ""}
+          ${node.era ? `<span class="badge">${escapeHtml(node.era)}</span>` : ""}
+          ${node.is_stub ? '<span class="badge badge-warn">stub</span>' : ""}
+        </div>
+        <p class="small muted" style="margin: 0 0 12px;">${escapeHtml(node.summary || "No summary.")}</p>
+        <div style="margin-bottom: 14px;">
+          <button type="button" class="btn btn-primary btn-sm" id="graphOpenReaderBtn">Open Full Reader</button>
+        </div>
+        ${outEdges.length ? `<div class="neighbor-group"><div class="neighbor-group-title">Outgoing (${outEdges.length})</div>${connHtml(outEdges, "out")}</div>` : ""}
+        ${inEdges.length ? `<div class="neighbor-group"><div class="neighbor-group-title">Incoming (${inEdges.length})</div>${connHtml(inEdges, "in")}</div>` : ""}
+      </div>
+    `;
+
+    $("graphOpenReaderBtn").addEventListener("click", async () => {
+      await switchView("knowledge");
+      if (node.id.startsWith("repo/")) openRepoContext(node.id.slice(5));
+      else openNode(node.id);
+    });
+
+    body.querySelectorAll("[data-graph-focus]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = graphSim.nodeMap.get(btn.dataset.graphFocus);
+        if (!target) return;
+        graphSim.selectedId = target.id;
+        graphSim.camX = target.x;
+        graphSim.camY = target.y;
+        renderGraphInspector(target);
+        drawGraphCanvas();
+      });
+    });
+  }
+
+  function wireGraphInteractions() {
+    if (graphSim.wired) return;
+    graphSim.wired = true;
+    const canvas = $("graphCanvas");
+    if (!canvas) return;
+
+    canvas.addEventListener("mousedown", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const world = screenToWorld(canvas, e.clientX - rect.left, e.clientY - rect.top);
+      const hit = hitTestGraphNode(world.x, world.y);
+      if (hit) {
+        graphSim.draggedNode = hit;
+        graphSim.selectedId = hit.id;
+        graphSim.alpha = Math.max(graphSim.alpha, 0.35);
+        renderGraphInspector(hit);
+      } else {
+        graphSim.panning = true;
+        graphSim.panStartX = e.clientX;
+        graphSim.panStartY = e.clientY;
+        graphSim.camStartX = graphSim.camX;
+        graphSim.camStartY = graphSim.camY;
+      }
+      canvas.classList.add("is-dragging");
+      kickGraphLoop();
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (state.activeView !== "graph") return;
+      const rect = canvas.getBoundingClientRect();
+      if (graphSim.draggedNode) {
+        const world = screenToWorld(canvas, e.clientX - rect.left, e.clientY - rect.top);
+        graphSim.draggedNode.x = world.x;
+        graphSim.draggedNode.y = world.y;
+        graphSim.alpha = Math.max(graphSim.alpha, 0.25);
+        kickGraphLoop();
+        return;
+      }
+      if (graphSim.panning) {
+        graphSim.camX = graphSim.camStartX - (e.clientX - graphSim.panStartX) / graphSim.zoom;
+        graphSim.camY = graphSim.camStartY - (e.clientY - graphSim.panStartY) / graphSim.zoom;
+        drawGraphCanvas();
+        return;
+      }
+      if (e.target === canvas) {
+        const world = screenToWorld(canvas, e.clientX - rect.left, e.clientY - rect.top);
+        const hit = hitTestGraphNode(world.x, world.y);
+        const nextHover = hit ? hit.id : null;
+        if (nextHover !== graphSim.hoveredId) {
+          graphSim.hoveredId = nextHover;
+          canvas.style.cursor = hit ? "pointer" : "grab";
+          drawGraphCanvas();
+        }
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (graphSim.draggedNode || graphSim.panning) {
+        graphSim.draggedNode = null;
+        graphSim.panning = false;
+        canvas.classList.remove("is-dragging");
+      }
+    });
+
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        graphSim.zoom = Math.max(0.25, Math.min(3.5, graphSim.zoom * factor));
+        drawGraphCanvas();
+      },
+      { passive: false }
+    );
+
+    $("graphSearchInput").addEventListener("input", (e) => {
+      graphSim.searchQuery = e.target.value;
+      const q = graphSim.searchQuery.trim().toLowerCase();
+      if (q) {
+        const match = graphSim.nodes.find((n) => n.title.toLowerCase().includes(q) || n.id.toLowerCase().includes(q));
+        if (match) {
+          graphSim.camX = match.x;
+          graphSim.camY = match.y;
+        }
+      }
+      drawGraphCanvas();
+    });
+
+    $("graphSoulOnlyCheck").addEventListener("change", (e) => {
+      graphSim.soulOnly = e.target.checked;
+      rebuildGraphSimulation();
+    });
+
+    $("graphStubsCheck").addEventListener("change", (e) => {
+      graphSim.showStubs = e.target.checked;
+      rebuildGraphSimulation();
+    });
+
+    $("graphResetBtn").addEventListener("click", () => {
+      graphSim.camX = 0;
+      graphSim.camY = 0;
+      graphSim.zoom = 0.85;
+      graphSim.selectedId = null;
+      graphSim.hoveredId = null;
+      graphSim.alpha = 0.9;
+      renderGraphInspector(null);
+      kickGraphLoop();
+    });
+
+    window.addEventListener("resize", () => {
+      if (state.activeView === "graph") drawGraphCanvas();
+    });
+  }
+
+  async function loadGraphView() {
+    clearError();
+    wireGraphInteractions();
+    if (!state.graphLoaded) {
+      $("graphHud").textContent = "Loading graph from freemocap://graph.json…";
+      try {
+        const { text } = await client.readResource("freemocap://graph.json");
+        const payload = JSON.parse(text || "{}");
+        graphSim.rawNodes = payload.nodes || [];
+        graphSim.rawEdges = payload.edges || [];
+        state.graphLoaded = true;
+        renderGraphLegendChips();
+        rebuildGraphSimulation();
+      } catch (err) {
+        $("graphHud").textContent = "Graph load failed";
+        showError(`Failed to load freemocap://graph.json: ${err.message}`);
+      }
+    } else {
+      drawGraphCanvas();
     }
   }
 

@@ -6,6 +6,7 @@ audience: [user, developer, ai]
 repos: [freemocap, skellylogs, skellycam]
 provenance: canonical
 status: active
+tags: [soul/diagnostic, era/v2-2025-2026, status/active]
 summary: How to locate FreeMoCap skellylogs files, interpret custom log levels (LOOP, TRACE, SUCCESS, API), and triage crashes, camera issues, GPU fallback, or stuck locks systematically.
 troubleshoots:
   - repo/skellylogs

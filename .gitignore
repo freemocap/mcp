@@ -222,6 +222,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Local test artifacts and raw ingested source caches (only distilled soul/ is committed)
+# Local test artifacts, raw ingested source caches, and generated Obsidian vaults
 .test-artifacts/
 .sources/
+.obsidian-vault/
+soul/.obsidian/

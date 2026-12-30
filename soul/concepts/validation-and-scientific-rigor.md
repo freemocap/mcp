@@ -6,15 +6,16 @@ audience: [student, user, developer, ai]
 repos: [freemocap, skellytracker, skellyforge]
 provenance: distilled-from-video
 status: active
+tags: [soul/concept, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Quantitative Qualisys validation findings from Aaron Cherian's dissertation ($120 webcams vs. $250k lab: <30 mm gait RMSE, 2-5 deg sagittal angles), task-dependent RTMPose/MediaPipe/ViTPose tradeoffs, and honest error boundaries.
 explains:
   - concepts/accuracy-and-limits
   - concepts/calibration
 justified_by:
-  - philosophy/mission-and-open-science
+  - "[[mission-and-open-science]]"
 derived_from:
-  - source/2024-2025-validation-and-hmn-lectures
+  - "[[2024-2025-validation-and-hmn-lectures]]"
 sources:
   - kind: dissertation
     title: "Validation dissertation of the FreeMoCap markerless system for motion analysis — Aaron T. Cherian"

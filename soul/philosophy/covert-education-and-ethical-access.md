@@ -6,13 +6,14 @@ audience: [user, student, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: FreeMoCap uses AGPL copyleft and "covert education" so using the tool teaches users how markerless vision works, countering black-box surveillance monopolies while respecting the distinct ethics of science vs. animation.
 justified_by:
-  - philosophy/mission-and-open-science
+  - "[[mission-and-open-science]]"
 derived_from:
-  - source/2021-2024-early-strategy-and-podcasts
-  - source/2026-state-of-the-skelly
+  - "[[2021-2024-early-strategy-and-podcasts]]"
+  - "[[2026-state-of-the-skelly]]"
 sources:
   - kind: youtube
     title: "BOOM Podcast — Your Friendly Neighborhood Markerless Motion Capture"

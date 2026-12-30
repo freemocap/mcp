@@ -6,16 +6,17 @@ audience: [user, developer, ai]
 repos: [freemocap, skellycam, skellytracker, skellyforge]
 provenance: distilled-from-video
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Why FreeMoCap standardizes on generic UVC webcams over proprietary depth sensors, targets single-click installers, and refactored v0/v1 monoliths into the v2 fractal polyrepo with hot-swappable trackers and realtime + posthoc pipelines.
 justified_by:
-  - philosophy/mission-and-open-science
-  - philosophy/knowledge-free-labor-expensive
+  - "[[mission-and-open-science]]"
+  - "[[knowledge-free-labor-expensive]]"
 derived_from:
-  - source/2026-state-of-the-skelly
-  - source/2021-2024-early-strategy-and-podcasts
+  - "[[2026-state-of-the-skelly]]"
+  - "[[2021-2024-early-strategy-and-podcasts]]"
 supersedes:
-  - source/2021-2024-early-strategy-and-podcasts
+  - "[[2021-2024-early-strategy-and-podcasts]]"
 sources:
   - kind: youtube
     title: "State of the Skelly 2022-09-23 — Generic Webcams vs Depth Sensors"

@@ -6,6 +6,7 @@ audience: [developer, ai]
 repos: [freemocap, skellycam, skellytracker, skellyforge, skellyblender, skellylogs, skellypings]
 provenance: canonical
 status: active
+tags: [soul/invariant, era/v2-2025-2026, status/active]
 summary: skellycam, skellytracker, and skellyforge must remain independently usable and must never import one another or Core; Core owns multi-repo composition only.
 governs:
   - repo/freemocap
@@ -15,8 +16,8 @@ governs:
   - build/architecture
   - build/repo-directory
 justified_by:
-  - philosophy/knowledge-free-labor-expensive
-  - philosophy/mission-and-open-science
+  - "[[knowledge-free-labor-expensive]]"
+  - "[[mission-and-open-science]]"
 sources:
   - kind: repo-rule
     title: "FreeMoCap Polyrepo AGENTS.md — Thin Core and standalone sub-skellies"

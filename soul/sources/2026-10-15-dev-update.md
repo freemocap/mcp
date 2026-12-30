@@ -6,12 +6,13 @@ audience: [developer, user, ai]
 repos: [freemocap, skellycam, skellytracker, skellyforge, skellyblender]
 provenance: distilled-from-video
 status: active
+tags: [soul/source, era/v2-2025-2026, status/active]
 summary: 61-minute v2 engineering walkthrough covering the Whiteboard Defense for AI-assisted coding, self-describing transport messages, ChArUco overlap, vectorized arrays, and VMC/LSL streaming.
 related:
-  - invariant/self-describing-transport
-  - invariant/dense-arrays-and-reference-data
-  - diagnostic/calibration-failure-and-quality
-  - philosophy/jon-matthis-and-origin-story
+  - "[[self-describing-transport]]"
+  - "[[dense-arrays-and-reference-data]]"
+  - "[[calibration-failure-and-quality]]"
+  - "[[jon-matthis-and-origin-story]]"
 sources:
   - kind: youtube
     title: "FreeMoCap Dev Update - 2026-10-15"

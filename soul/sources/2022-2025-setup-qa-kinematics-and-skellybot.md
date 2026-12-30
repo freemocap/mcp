@@ -6,12 +6,13 @@ audience: [user, student, developer, ai]
 repos: [freemocap, skellycam]
 provenance: distilled-from-video
 status: active
+tags: [soul/source, era/v1-2023-2025, status/active]
 era: v1-2023-2025
 summary: Master source index for Stratum D practical workflows, camera/lighting troubleshooting, Python kinematic analysis (-BW9weOyG4A), and SkellyBot/TreeBloomer AI education talks.
 related:
-  - diagnostic/capture-setup-and-kinematics-guide
-  - diagnostic/calibration-failure-and-quality
-  - philosophy/autological-ai-and-knowledge-trees
+  - "[[capture-setup-and-kinematics-guide]]"
+  - "[[calibration-failure-and-quality]]"
+  - "[[autological-ai-and-knowledge-trees]]"
 sources:
   - kind: youtube
     title: "FreeMoCap Rough Cut Tutorial/Walkthrough/Brain Dump (Nov 2022)"

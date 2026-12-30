@@ -6,15 +6,16 @@ audience: [developer, ai]
 repos: [freemocap]
 provenance: canonical
 status: active
+tags: [soul/invariant, era/v2-2025-2026, status/active]
 summary: Every server-to-client transport message carries everything needed to interpret it independently without relying on prior server/client schema state.
 governs:
   - repo/freemocap
   - build/backend
   - build/frontend
 justified_by:
-  - philosophy/knowledge-free-labor-expensive
+  - "[[knowledge-free-labor-expensive]]"
 derived_from:
-  - source/2026-10-15-dev-update
+  - "[[2026-10-15-dev-update]]"
 sources:
   - kind: youtube
     title: "FreeMoCap Dev Update - 2026-10-15"

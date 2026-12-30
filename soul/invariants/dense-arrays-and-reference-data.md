@@ -6,6 +6,7 @@ audience: [developer, ai]
 repos: [freemocap, skellytracker, skellyforge]
 provenance: canonical
 status: active
+tags: [soul/invariant, era/v2-2025-2026, status/active]
 summary: Keep numerical frame paths in dense arrays with prepared indices (never per-keypoint dicts or scalar frame loops), and test against freemocap_test_data / freemocap_sample_data first.
 governs:
   - repo/freemocap
@@ -14,9 +15,9 @@ governs:
   - build/testing
   - build/pipeline
 justified_by:
-  - philosophy/mission-and-open-science
+  - "[[mission-and-open-science]]"
 derived_from:
-  - source/2026-10-15-dev-update
+  - "[[2026-10-15-dev-update]]"
 sources:
   - kind: youtube
     title: "FreeMoCap Dev Update - 2026-10-15"

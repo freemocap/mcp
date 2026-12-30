@@ -6,9 +6,10 @@ audience: [user, developer, ai]
 repos: [freemocap]
 provenance: website-policy
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 summary: Anything that can be infinitely and losslessly duplicated (code, docs, videos) is always free; labor, hardware, and cloud costs money — and maintainer energy is the primary scarce resource to protect.
 derived_from:
-  - source/2026-state-of-the-skelly
+  - "[[2026-state-of-the-skelly]]"
 sources:
   - kind: website
     title: "freemocap.org — Services Policy"

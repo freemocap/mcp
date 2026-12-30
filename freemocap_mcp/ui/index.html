@@ -28,6 +28,10 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
           <span>Knowledge</span>
         </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="graph">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.2 15.6 7M7.4 8.2 10.8 15.7M16.7 9.2 13.2 15.8"/></svg>
+          <span>Graph</span>
+        </button>
         <button class="nav-tab" role="tab" aria-selected="false" data-view="logs">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
           <span>Logs</span>
@@ -158,6 +162,37 @@
             </div>
             <div class="scroll-list" id="knowledgeNeighbors">
               <p class="muted small">Select a node or repository to inspect its directed graph edges.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view-panel" id="view-graph" role="tabpanel" hidden>
+        <div class="split-layout split-graph">
+          <div class="graph-stage-wrap">
+            <div class="graph-toolbar">
+              <input type="search" id="graphSearchInput" placeholder="Highlight node…" aria-label="Highlight graph node" />
+              <div class="chip-row" id="graphTypeFilters" aria-label="Filter graph node types"></div>
+              <label class="checkbox-label">
+                <input type="checkbox" id="graphSoulOnlyCheck" />
+                <span>Soul + Repos</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="graphStubsCheck" />
+                <span>Stubs</span>
+              </label>
+              <button class="btn btn-subtle btn-sm" id="graphResetBtn" type="button">Reset View</button>
+            </div>
+            <canvas id="graphCanvas" class="graph-canvas" aria-label="Interactive force-directed FreeMoCap knowledge graph"></canvas>
+            <div class="graph-hud" id="graphHud">Loading graph from freemocap://graph.json…</div>
+          </div>
+
+          <aside class="neighbors-pane" id="graphInspectorPane">
+            <div class="pane-header">
+              <h2>Node Inspector</h2>
+            </div>
+            <div class="scroll-list" id="graphInspectorBody">
+              <p class="muted small" style="padding: 8px;">Click any node on the force-directed graph to inspect its summary, metadata, and directed connections. Drag nodes to pin, drag background to pan, scroll to zoom.</p>
             </div>
           </aside>
         </div>

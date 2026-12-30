@@ -6,13 +6,14 @@ audience: [developer, ai]
 repos: [freemocap, skellycam, skellyblender]
 provenance: canonical
 status: active
+tags: [soul/invariant, era/v2-2025-2026, status/active]
 summary: Read-only inventory must never mutate recordings or create folders; handle canonical and compatibility layouts without guessing on ambiguity; keep capture, stage provenance, and export metadata distinct.
 governs:
   - repo/freemocap
   - repo/skellycam
   - build/data-contracts
 justified_by:
-  - philosophy/mission-and-open-science
+  - "[[mission-and-open-science]]"
 sources:
   - kind: repo-doc
     title: "repos/freemocap/RECORDING_CONTRACT.md"

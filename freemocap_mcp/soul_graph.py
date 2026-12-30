@@ -129,6 +129,19 @@ def _extract_first_paragraph(body: str) -> str:
     return ""
 
 
+def _unwrap_wikilink(raw: str) -> str:
+    """Extract target path/stem from an Obsidian `[[target|alias]]` wikilink or plain ID."""
+    trimmed = raw.strip()
+    if trimmed.startswith("[[") and trimmed.endswith("]]"):
+        inner = trimmed[2:-2].strip()
+        if "|" in inner:
+            inner = inner.split("|", 1)[0].strip()
+        if "#" in inner:
+            inner = inner.split("#", 1)[0].strip()
+        return inner.removesuffix(".md").strip()
+    return trimmed
+
+
 def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Load all typed Markdown Soul nodes and directed graph edges from `soul_dir`."""
     root = Path(soul_dir)
@@ -138,6 +151,9 @@ def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     seen_edges: set[tuple[str, str, str]] = set()
+    parsed_files: list[tuple[dict[str, Any], str, str, Path]] = []
+    stem_to_node_id: dict[str, str] = {}
+    rel_to_node_id: dict[str, str] = {}
 
     def add_edge(source_id: str, target_id: str, relation: str, metadata: dict[str, Any] | None = None) -> None:
         if not source_id or not target_id or source_id == target_id:
@@ -168,6 +184,23 @@ def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str
         if node_type not in SOUL_NODE_TYPES:
             raise ValueError(f"Unsupported Soul node type {node_type!r} in {md_path}")
 
+        stem_to_node_id[md_path.stem] = node_id
+        rel_to_node_id[default_id] = node_id
+        parsed_files.append((fm, body, rel_posix, md_path))
+
+    def resolve_target(raw_target: str) -> str:
+        cleaned = _unwrap_wikilink(raw_target)
+        if cleaned in rel_to_node_id:
+            return rel_to_node_id[cleaned]
+        if cleaned in stem_to_node_id:
+            return stem_to_node_id[cleaned]
+        return cleaned
+
+    for fm, body, rel_posix, md_path in parsed_files:
+        default_id = rel_posix.removesuffix(".md")
+        node_id = str(fm.get("id") or default_id).strip()
+        node_type = str(fm.get("type") or default_id.split("/")[0]).strip().lower()
+
         h1_match = re.search(r"^#\s+(.+)$", body, flags=re.MULTILINE)
         title = str(fm.get("title") or (h1_match.group(1).strip() if h1_match else md_path.stem))
         audience = fm.get("audience") if isinstance(fm.get("audience"), list) else ["user", "developer", "ai"]
@@ -178,6 +211,8 @@ def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str
         status = str(fm.get("status") or "active")
         era = str(fm.get("era") or "v2-2025-2026")
         sources = fm.get("sources") if isinstance(fm.get("sources"), list) else []
+        raw_tags = fm.get("tags") if isinstance(fm.get("tags"), list) else []
+        tags = [str(t).lstrip("#") for t in raw_tags] or [f"soul/{node_type}", f"era/{era}", f"status/{status}"]
 
         nodes.append(
             {
@@ -197,6 +232,7 @@ def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str
                     "status": status,
                     "era": era,
                     "repos": [str(r) for r in repos],
+                    "tags": tags,
                     "sources": sources,
                 },
             }
@@ -217,7 +253,7 @@ def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str
             if isinstance(targets, list):
                 for target in targets:
                     if isinstance(target, str) and target.strip():
-                        add_edge(node_id, target.strip(), relation)
+                        add_edge(node_id, resolve_target(target), relation)
 
     nodes.sort(key=lambda n: n["id"])
     edges.sort(key=lambda e: (e["source_id"], e["relation"], e["target_id"]))

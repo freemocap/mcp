@@ -6,12 +6,13 @@ audience: [student, developer, ai]
 repos: [freemocap, skellytracker, skellyforge]
 provenance: distilled-from-video
 status: active
+tags: [soul/source, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Master source index for Stratum C scientific foundations — Aaron Cherian's Qualisys validation dissertation (qCC9H3csFxk), Jon Matthis's tenure/gait-vision research, and the HMN24/HMN25 movement neuroscience lecture series.
 related:
-  - concept/validation-and-scientific-rigor
-  - concept/natural-movement-neuroscience
-  - concept/freemocap-learning-curriculum
+  - "[[validation-and-scientific-rigor]]"
+  - "[[natural-movement-neuroscience]]"
+  - "[[freemocap-learning-curriculum]]"
 sources:
   - kind: youtube
     title: "Validation dissertation of the FreeMoCap markerless system | Cherian, Aaron T."

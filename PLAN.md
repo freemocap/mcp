@@ -23,7 +23,14 @@ This file tracks the approved milestone plan, current verification status, and h
 
 ## Verification Log
 
-### Phase 5C — Complete Strata A–E Distillation (2026-12-30) — Committed & Pushed
+### Phase 5D — Obsidian Vault Exporter & Interactive Force-Directed Graph (2026-12-30) — Committed & Pushed
+
+- **Obsidian-native `soul/` authoring vault:** `soul_graph.py` resolves `[[wikilinks]]` and preserves `tags:` across all 30 canonical `soul/` Markdown files.
+- **Full-graph Obsidian vault exporter (`freemocap_mcp.obsidian_export`):** Exports `knowledge.db` into gitignored `.obsidian-vault/` (**279 notes**: 202 knowledge/Soul/repo/doc nodes + 18 Evidence Theme hubs + 58 YouTube video cards + `00-Home.md`, **687 directed wikilinks**, and pre-colored FreeMoCap Skull `.obsidian/graph.json`).
+- **Browser Force-Directed Graph (`/mcp/ui` → Graph tab):** Exposed `freemocap://graph.json` MCP resource and built a zero-dependency HTML5 Canvas force-directed graph explorer with drag/pan/zoom, hover neighborhood spotlight, type & Soul-only/Stub filters, search highlight, and click-to-inspect drawer.
+- **Verification:** `ruff check` clean; `node --check freemocap_mcp/ui/app.js` clean; `repos/mcp` `pytest -v` → **18 passed in 1.29s**; `repos/freemocap` `pytest freemocap/tests/test_mcp_endpoint.py -v` → **1 passed**.
+
+### Phase 5C — Complete Strata A–E Distillation (2026-12-30) — Committed & Pushed (`repos/mcp@719c54e`)
 
 - **Full 5-Stratum Evidence Ledger (`soul/evidence/stratum_{a..e}_claims.jsonl`):** **245 verified, timestamped, canonicalized atomic claims** across all 5 strata (A: 63, B: 48, C: 60, D: 40, E: 34) with bi-temporal `era` and `epistemic_status` (`active`, `historical`, `superseded`, `vibe-check-only`) and clickable YouTube `&t=<sec>s` links.
 - **Canonical Soul Graph (`repos/mcp/soul/`, 30 Markdown nodes):**
@@ -75,4 +82,7 @@ uv run python -m freemocap_mcp.ingest discord --scrape-dir <path-to-skellybot-sc
 
 # Recompile federated docs + soul/ into knowledge.db:
 uv run python -m freemocap_mcp.knowledge --docs-repo ../sites/freemocap.github.io --local-workspace .. --soul-dir soul
+
+# Export the complete knowledge graph into a pre-colored Obsidian exploration vault (.obsidian-vault/):
+uv run python -m freemocap_mcp.obsidian_export
 ```

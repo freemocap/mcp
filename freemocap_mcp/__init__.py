@@ -11,6 +11,7 @@ from freemocap_mcp.knowledge import (
     compile_corpus_to_sqlite,
     resolve_default_knowledge_db,
 )
+from freemocap_mcp.obsidian_export import ObsidianExportStats, export_obsidian_vault
 from freemocap_mcp.runtime import (
     DefaultLocalRuntimeProvider,
     FreeMoCapRuntimeProvider,
@@ -37,6 +38,7 @@ __all__ = [
     "FreeMoCapRuntimeProvider",
     "KnowledgeIndex",
     "MCPAppHandle",
+    "ObsidianExportStats",
     "ServerHealthSnapshot",
     "__version__",
     "build_from_docs_repo",
@@ -45,6 +47,7 @@ __all__ = [
     "create_mcp_server",
     "create_standalone_starlette_app",
     "default_transport_security",
+    "export_obsidian_vault",
     "mount_mcp_routes",
     "resolve_default_knowledge_db",
 ]

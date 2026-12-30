@@ -6,14 +6,15 @@ audience: [user, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/philosophy, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: FreeMoCap is stewarded by a 501(c)(3) charity using BDFSPoT + SKEPs, funded via a VC-free patchwork model (services, grants, sponsors, hardware), and explicitly scoped as a non-clinical research and artistic tool.
 justified_by:
-  - philosophy/mission-and-open-science
-  - philosophy/knowledge-free-labor-expensive
+  - "[[mission-and-open-science]]"
+  - "[[knowledge-free-labor-expensive]]"
 derived_from:
-  - source/2026-state-of-the-skelly
-  - source/2021-2024-early-strategy-and-podcasts
+  - "[[2026-state-of-the-skelly]]"
+  - "[[2021-2024-early-strategy-and-podcasts]]"
 sources:
   - kind: youtube
     title: "2026 State of the Skelly Address"

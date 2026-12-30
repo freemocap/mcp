@@ -6,15 +6,16 @@ audience: [student, user, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/concept, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: First-principles perceptuomotor neuroscience from Jon Matthis's research and HMN24/HMN25 lectures — reductionism vs. emergence, COM vs. BoS inverted pendulum, 1.5-2.0 s visual lookahead, neuromotor hierarchy, state spaces, and anti-filtration pedagogy.
 explains:
   - concepts/what-is-freemocap
   - concepts/how-it-works
 justified_by:
-  - philosophy/mission-and-open-science
+  - "[[mission-and-open-science]]"
 derived_from:
-  - source/2024-2025-validation-and-hmn-lectures
+  - "[[2024-2025-validation-and-hmn-lectures]]"
 sources:
   - kind: youtube
     title: "HMN25 - 01 - Human Perceptuomotor Neuroscience Overview"

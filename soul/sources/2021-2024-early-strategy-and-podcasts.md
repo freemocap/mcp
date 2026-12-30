@@ -6,13 +6,14 @@ audience: [student, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: historical
+tags: [soul/source, era/v0-2021-2022, status/historical]
 era: v0-2021-2022
 summary: Chronological anchor card for FreeMoCap's 2021–2024 strategic talks, BOOM & VFX Futures podcasts, early State of the Skelly addresses, and 2024 NSF POSE updates — distinguishing timeless mission values from superseded v0/v1 technical details.
 related:
-  - philosophy/mission-and-open-science
-  - philosophy/covert-education-and-ethical-access
-  - philosophy/commodity-hardware-and-v2-evolution
-  - philosophy/governance-and-sustainability
+  - "[[mission-and-open-science]]"
+  - "[[covert-education-and-ethical-access]]"
+  - "[[commodity-hardware-and-v2-evolution]]"
+  - "[[governance-and-sustainability]]"
 sources:
   - kind: youtube
     title: "Planning and roadmapping the @freemocap project! (2021-07-23)"

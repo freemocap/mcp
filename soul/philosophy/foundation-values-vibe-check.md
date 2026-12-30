@@ -6,9 +6,10 @@ audience: [developer, student, ai]
 repos: [freemocap]
 provenance: unfunded-proposal-vibe-check
 status: vibe-check-only
+tags: [soul/philosophy, era/v2-2025-2026, status/vibe-check-only]
 summary: Recurring scientific and community values visible across past FreeMoCap Foundation grant proposals — strictly a values "vibe check", NOT funded plans or active roadmap commitments.
 justified_by:
-  - philosophy/mission-and-open-science
+  - "[[mission-and-open-science]]"
 sources:
   - kind: local-repo
     title: "freemocap_foundation — 2026 OS4LS Track 1 Summary (unfunded proposal)"

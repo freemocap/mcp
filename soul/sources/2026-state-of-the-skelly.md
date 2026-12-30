@@ -6,14 +6,15 @@ audience: [user, student, developer, ai]
 repos: [freemocap]
 provenance: distilled-from-video
 status: active
+tags: [soul/source, era/v2-2025-2026, status/active]
 era: v2-2025-2026
 summary: Jon Matthis's 78-minute 2026 annual update covering FreeMoCap's 5-year history, maintainer energy, academic-exit patchwork finances, the v2 refactor (React/Electron, realtime+posthoc, Parquet, hot-swappable trackers), BDFSPoT/SKEPs, and FreeMoCap University.
 related:
-  - philosophy/mission-and-open-science
-  - philosophy/knowledge-free-labor-expensive
-  - philosophy/jon-matthis-and-origin-story
-  - philosophy/governance-and-sustainability
-  - philosophy/commodity-hardware-and-v2-evolution
+  - "[[mission-and-open-science]]"
+  - "[[knowledge-free-labor-expensive]]"
+  - "[[jon-matthis-and-origin-story]]"
+  - "[[governance-and-sustainability]]"
+  - "[[commodity-hardware-and-v2-evolution]]"
 sources:
   - kind: youtube
     title: "2026 State of the Skelly Address (FreeMoCap Foundation Annual Update)"

@@ -1036,6 +1036,82 @@ textarea:focus {
   margin-top: 16px;
 }
 
+/* Force-directed Graph view */
+.split-graph {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+.graph-stage-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-ground);
+  overflow: hidden;
+}
+
+.graph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.graph-toolbar input[type="search"] {
+  width: 170px;
+  font-size: 12.5px;
+  padding: 4px 8px;
+}
+
+.graph-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.graph-canvas {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+.graph-canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.graph-hud {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(18, 28, 28, 0.88);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.graph-inspector-card {
+  padding: 10px;
+}
+
+.graph-inspector-card h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
 /* Responsive */
 @media (max-width: 1120px) {
   .split-knowledge {
@@ -1056,6 +1132,7 @@ textarea:focus {
     flex-wrap: wrap;
   }
   .split-knowledge,
+  .split-graph,
   .split-two,
   .connect-drawer-inner,
   .wire-grid {

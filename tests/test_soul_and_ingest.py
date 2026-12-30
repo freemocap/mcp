@@ -13,6 +13,7 @@ from freemocap_mcp import (
     DefaultLocalRuntimeProvider,
     KnowledgeIndex,
     create_mcp_asgi_app,
+    export_obsidian_vault,
     mount_mcp_routes,
 )
 from freemocap_mcp.distill import (
@@ -99,6 +100,33 @@ def test_distill_normalizer_stratifier_and_canonicalizer() -> None:
     assert canon["theme"] == "v2-architecture-and-polyrepo"
     assert canon["url"] == "https://www.youtube.com/watch?v=VJrwao11HwA&t=65s"
     assert canon["claim"] == "FreeMoCap uses SkellyForge."
+
+
+def test_obsidian_wikilinks_and_vault_export(tmp_path: Path) -> None:
+    nodes, edges = load_soul_graph(DEFAULT_SOUL_DIR)
+    assert len(nodes) >= 30
+    gov = next(n for n in nodes if n["id"] == "philosophy/governance-and-sustainability")
+    assert "soul/philosophy" in gov["metadata"]["tags"]
+    assert any(
+        e["source_id"] == "philosophy/governance-and-sustainability"
+        and e["target_id"] == "philosophy/mission-and-open-science"
+        and e["relation"] == "justified_by"
+        for e in edges
+    )
+
+    vault_dir = tmp_path / "vault"
+    stats = export_obsidian_vault(out_dir=vault_dir)
+    assert stats.node_notes >= 200
+    assert stats.evidence_theme_notes >= 10
+    assert stats.edge_links >= 650
+    assert (vault_dir / "00-Home.md").is_file()
+    assert (vault_dir / ".obsidian" / "graph.json").is_file()
+    assert (vault_dir / "repos" / "repo-skellycam.md").is_file()
+    graph_cfg = json.loads((vault_dir / ".obsidian" / "graph.json").read_text(encoding="utf-8"))
+    assert graph_cfg["search"] == "-tag:#stub"
+    assert len(graph_cfg["colorGroups"]) >= 7
+    home_text = (vault_dir / "00-Home.md").read_text(encoding="utf-8")
+    assert "[[repos/repo-freemocap|" in home_text
 
 
 def test_evidence_search_and_bitemporal_filters_in_bundled_db() -> None:
@@ -277,3 +305,18 @@ async def test_streamable_http_prompts_invariants_and_percolation(tmp_path: Path
             assert ev_payload["available"] is True
             assert ev_payload["count"] >= 1
             assert ev_payload["hits"][0]["timestamp"].startswith("[")
+
+            graph_resp = await client.post(
+                "/mcp",
+                headers=session_headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 7,
+                    "method": "resources/read",
+                    "params": {"uri": "freemocap://graph.json"},
+                },
+            )
+            graph_data = json.loads(graph_resp.json()["result"]["contents"][0]["text"])
+            assert graph_data["available"] is True
+            assert graph_data["stats"]["node_count"] >= 200
+            assert graph_data["stats"]["edge_count"] >= 650
