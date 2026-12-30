@@ -5,6 +5,7 @@ __version__ = "0.1.0"
 from freemocap_mcp.knowledge import (
     BUNDLED_KNOWLEDGE_DB_PATH,
     BuildStats,
+    EvidenceHit,
     KnowledgeIndex,
     build_from_docs_repo,
     compile_corpus_to_sqlite,
@@ -32,6 +33,7 @@ __all__ = [
     "DEFAULT_LOCAL_ALLOWED_HOSTS",
     "DEFAULT_LOCAL_ALLOWED_ORIGINS",
     "DefaultLocalRuntimeProvider",
+    "EvidenceHit",
     "FreeMoCapRuntimeProvider",
     "KnowledgeIndex",
     "MCPAppHandle",

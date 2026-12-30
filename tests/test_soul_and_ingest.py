@@ -15,6 +15,13 @@ from freemocap_mcp import (
     create_mcp_asgi_app,
     mount_mcp_routes,
 )
+from freemocap_mcp.distill import (
+    build_youtube_timestamp_url,
+    canonicalize_claim,
+    classify_era,
+    classify_stratum,
+    normalize_domain_terms,
+)
 from freemocap_mcp.ingest import ingest_discord_csv_dir, parse_vtt_to_timestamped_markdown
 from freemocap_mcp.soul_graph import DEFAULT_SOUL_DIR, load_soul_graph
 
@@ -66,6 +73,52 @@ def test_discord_csv_loader_groups_threads_without_usernames(tmp_path: Path) -> 
     assert payload["threads"][0]["title"] == "High reprojection error"
     assert payload["threads"][0]["message_count"] == 2
     assert "username" not in payload["threads"][0]["messages"][0]
+
+
+def test_distill_normalizer_stratifier_and_canonicalizer() -> None:
+    assert normalize_domain_terms("Freemo Cap uses a Charuko board with Skelly Cam and Qualysis") == (
+        "FreeMoCap uses a ChArUco board with SkellyCam and Qualisys"
+    )
+    assert build_youtube_timestamp_url("VJrwao11HwA", "[00:38:06]") == "https://www.youtube.com/watch?v=VJrwao11HwA&t=2286s"
+    assert classify_era("20260205", "2026 State of the Skelly", []) == "v2-2025-2026"
+    assert classify_era("20160501", "NETI 2016", []) == "pre-2020-neuroscience"
+    assert classify_stratum({"video_id": "VJrwao11HwA", "title": "2026 State of the Skelly", "playlists": []}) == "A"
+    assert classify_stratum({"video_id": "qCC9H3csFxk", "title": "Validation dissertation", "playlists": []}) == "C"
+
+    canon = canonicalize_claim(
+        {
+            "claim_id": "claim/test-1",
+            "video_id": "VJrwao11HwA",
+            "title": "Test",
+            "timestamp": "00:01:05",
+            "theme": "polyrepo-and-thin-core",
+            "claim": "Freocap uses Skelly Forge.",
+            "quote": "Freemo Cap works.",
+        }
+    )
+    assert canon["theme"] == "v2-architecture-and-polyrepo"
+    assert canon["url"] == "https://www.youtube.com/watch?v=VJrwao11HwA&t=65s"
+    assert canon["claim"] == "FreeMoCap uses SkellyForge."
+
+
+def test_evidence_search_and_bitemporal_filters_in_bundled_db() -> None:
+    idx = KnowledgeIndex()
+    assert idx.available is True
+
+    # Full-text evidence search surfaces exact timestamped quotes.
+    vc_hits = idx.search_evidence("venture capital", limit=5)
+    assert vc_hits
+    assert any(h.video_id == "fx6aZ5qqpCk" and h.timestamp == "[00:44:28]" for h in vc_hits)
+
+    # Bi-temporal & epistemic filters isolate superseded claims cleanly.
+    superseded_hits = idx.search_evidence("", epistemic_status="superseded", limit=20)
+    assert len(superseded_hits) >= 4
+    assert all(h.epistemic_status == "superseded" for h in superseded_hits)
+
+    # Verify supersedes graph edge exists on v2 evolution node.
+    v2_node = idx.get_node("philosophy/commodity-hardware-and-v2-evolution")
+    assert v2_node is not None
+    assert any(r.relation == "supersedes" for r in v2_node.related)
 
 
 def test_canonical_soul_graph_and_percolation_in_bundled_db() -> None:
@@ -192,3 +245,23 @@ async def test_streamable_http_prompts_invariants_and_percolation(tmp_path: Path
             )
             gov_ids = {g["node_id"] for g in payload.get("governing_context", [])}
             assert "invariant/thin-core-standalone-subskellies" in gov_ids
+
+            ev_resp = await client.post(
+                "/mcp",
+                headers=session_headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 6,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "search_evidence",
+                        "arguments": {"query": "maintainer energy", "stratum": "A", "limit": 5},
+                    },
+                },
+            )
+            ev_payload = ev_resp.json()["result"].get("structuredContent") or json.loads(
+                ev_resp.json()["result"]["content"][0]["text"]
+            )
+            assert ev_payload["available"] is True
+            assert ev_payload["count"] >= 1
+            assert ev_payload["hits"][0]["timestamp"].startswith("[")

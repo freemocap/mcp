@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from freemocap_mcp.distill import DEFAULT_EVIDENCE_DIR, load_claims_jsonl
 from freemocap_mcp.soul_graph import DEFAULT_SOUL_DIR, merge_soul_into_corpus
 
 KNOWLEDGE_DB_ENV_VAR = "FREEMOCAP_MCP_KNOWLEDGE_DB"
@@ -115,6 +116,41 @@ CREATE VIRTUAL TABLE nodes_fts USING fts5(
     section,
     tokenize='porter unicode61'
 );
+
+CREATE TABLE evidence (
+    claim_id TEXT PRIMARY KEY,
+    video_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    upload_date TEXT NOT NULL DEFAULT '',
+    timestamp TEXT NOT NULL DEFAULT '[00:00:00]',
+    stratum TEXT NOT NULL,
+    era TEXT NOT NULL,
+    epistemic_status TEXT NOT NULL,
+    category TEXT NOT NULL,
+    theme TEXT NOT NULL,
+    claim TEXT NOT NULL,
+    quote TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX idx_evidence_stratum ON evidence(stratum);
+CREATE INDEX idx_evidence_era ON evidence(era);
+CREATE INDEX idx_evidence_status ON evidence(epistemic_status);
+CREATE INDEX idx_evidence_category ON evidence(category);
+CREATE INDEX idx_evidence_theme ON evidence(theme);
+
+CREATE VIRTUAL TABLE evidence_fts USING fts5(
+    claim_id UNINDEXED,
+    title,
+    theme,
+    claim,
+    quote,
+    category,
+    era,
+    epistemic_status,
+    stratum,
+    tokenize='porter unicode61'
+);
 """
 
 
@@ -127,6 +163,27 @@ class BuildStats(BaseModel):
     repo_count: int
     node_count: int
     edge_count: int
+    evidence_count: int = 0
+
+
+class EvidenceHit(BaseModel):
+    """Single timestamped atomic claim hit from KnowledgeIndex.search_evidence."""
+
+    claim_id: str
+    video_id: str
+    title: str
+    url: str
+    upload_date: str = ""
+    timestamp: str = "[00:00:00]"
+    stratum: str
+    era: str
+    epistemic_status: str
+    category: str
+    theme: str
+    claim: str
+    quote: str = ""
+    snippet: str = ""
+    score: float = 0.0
 
 
 class SearchHit(BaseModel):
@@ -226,9 +283,16 @@ def compile_corpus_to_sqlite(
     db_path: Path,
     *,
     soul_dir: Path | None = None,
+    evidence_dir: Path | None = None,
 ) -> BuildStats:
-    """Compile a JSON knowledge corpus (plus optional Soul Markdown graph) into SQLite."""
+    """Compile a JSON knowledge corpus (plus optional Soul graph and evidence ledger) into SQLite."""
     corpus = merge_soul_into_corpus(corpus, soul_dir)
+    resolved_evidence_dir = evidence_dir
+    if resolved_evidence_dir is None and soul_dir is not None:
+        candidate = Path(soul_dir) / "evidence"
+        if candidate.is_dir():
+            resolved_evidence_dir = candidate
+    evidence_claims = load_claims_jsonl(resolved_evidence_dir) if resolved_evidence_dir is not None else []
     target = Path(db_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -256,6 +320,7 @@ def compile_corpus_to_sqlite(
                 "repo_count": str(len(repos)),
                 "node_count": str(len(nodes)),
                 "edge_count": str(len(edges)),
+                "evidence_count": str(len(evidence_claims)),
             }
             conn.executemany("INSERT INTO meta(key, value) VALUES (?, ?)", meta_rows.items())
 
@@ -337,7 +402,51 @@ def compile_corpus_to_sqlite(
                     ),
                 )
 
+            for item in evidence_claims:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO evidence (
+                        claim_id, video_id, title, url, upload_date, timestamp,
+                        stratum, era, epistemic_status, category, theme, claim, quote
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item["claim_id"],
+                        item["video_id"],
+                        item["title"],
+                        item.get("url") or f"https://www.youtube.com/watch?v={item['video_id']}",
+                        item.get("upload_date") or "",
+                        item.get("timestamp") or "[00:00:00]",
+                        item.get("stratum") or "A",
+                        item.get("era") or "v2-2025-2026",
+                        item.get("epistemic_status") or "active",
+                        item.get("category") or "mission_value",
+                        item.get("theme") or "general",
+                        item["claim"],
+                        item.get("quote") or "",
+                    ),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO evidence_fts (
+                        claim_id, title, theme, claim, quote, category, era, epistemic_status, stratum
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item["claim_id"],
+                        item["title"],
+                        item.get("theme") or "general",
+                        item["claim"],
+                        item.get("quote") or "",
+                        item.get("category") or "mission_value",
+                        item.get("era") or "v2-2025-2026",
+                        item.get("epistemic_status") or "active",
+                        item.get("stratum") or "A",
+                    ),
+                )
+
             conn.execute("INSERT INTO nodes_fts(nodes_fts) VALUES('optimize')")
+            conn.execute("INSERT INTO evidence_fts(evidence_fts) VALUES('optimize')")
             conn.commit()
         finally:
             conn.close()
@@ -355,6 +464,7 @@ def compile_corpus_to_sqlite(
         repo_count=len(repos),
         node_count=len(nodes),
         edge_count=len(edges),
+        evidence_count=len(evidence_claims),
     )
 
 
@@ -364,8 +474,9 @@ def build_from_docs_repo(
     *,
     local_workspace: Path | None = None,
     soul_dir: Path | None = DEFAULT_SOUL_DIR,
+    evidence_dir: Path | None = None,
 ) -> BuildStats:
-    """Run freemocap.github.io's exporter, merge optional Soul graph, and compile into SQLite."""
+    """Run freemocap.github.io's exporter, merge optional Soul graph + evidence, and compile into SQLite."""
     exporter = Path(docs_repo) / "scripts" / "export-mcp-corpus.mjs"
     if not exporter.is_file():
         raise FileNotFoundError(f"Corpus exporter not found: {exporter}")
@@ -377,7 +488,7 @@ def build_from_docs_repo(
             cmd.extend(["--local-workspace", str(local_workspace)])
         subprocess.run(cmd, check=True)
         corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
-        return compile_corpus_to_sqlite(corpus, out_db, soul_dir=soul_dir)
+        return compile_corpus_to_sqlite(corpus, out_db, soul_dir=soul_dir, evidence_dir=evidence_dir)
 
 
 class KnowledgeIndex:
@@ -482,6 +593,128 @@ class KnowledgeIndex:
                         break
                 if hits:
                     return hits
+        return []
+
+    def search_evidence(
+        self,
+        query: str = "",
+        *,
+        stratum: str | None = None,
+        era: str | None = None,
+        epistemic_status: str | None = None,
+        category: str | None = None,
+        theme: str | None = None,
+        limit: int = 10,
+    ) -> list[EvidenceHit]:
+        """Search timestamped atomic evidence claims with optional stratum/era/status/category filters."""
+        if not self.available:
+            return []
+
+        bounded_limit = max(1, min(limit, 50))
+        norm_stratum = stratum.strip().upper() if stratum else None
+        norm_era = era.strip().lower() if era else None
+        norm_status = epistemic_status.strip().lower() if epistemic_status else None
+        norm_category = category.strip().lower() if category else None
+        norm_theme = theme.strip().lower() if theme else None
+
+        filter_clauses: list[str] = []
+        filter_params: list[Any] = []
+        if norm_stratum:
+            filter_clauses.append("UPPER(e.stratum) = ?")
+            filter_params.append(norm_stratum)
+        if norm_era:
+            filter_clauses.append("LOWER(e.era) = ?")
+            filter_params.append(norm_era)
+        if norm_status:
+            filter_clauses.append("LOWER(e.epistemic_status) = ?")
+            filter_params.append(norm_status)
+        if norm_category:
+            filter_clauses.append("LOWER(e.category) = ?")
+            filter_params.append(norm_category)
+        if norm_theme:
+            filter_clauses.append("LOWER(e.theme) = ?")
+            filter_params.append(norm_theme)
+
+        with self._connect() as conn:
+            has_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evidence'"
+            ).fetchone()
+            if has_table is None:
+                return []
+
+            cleaned_query = (query or "").strip()
+            if not cleaned_query or cleaned_query == "*":
+                where_sql = f"WHERE {' AND '.join(filter_clauses)}" if filter_clauses else ""
+                rows = conn.execute(
+                    f"""
+                    SELECT e.*
+                    FROM evidence e
+                    {where_sql}
+                    ORDER BY e.upload_date DESC, e.claim_id ASC
+                    LIMIT ?
+                    """,
+                    [*filter_params, bounded_limit],
+                ).fetchall()
+                return [
+                    EvidenceHit(
+                        claim_id=row["claim_id"],
+                        video_id=row["video_id"],
+                        title=row["title"],
+                        url=row["url"],
+                        upload_date=row["upload_date"],
+                        timestamp=row["timestamp"],
+                        stratum=row["stratum"],
+                        era=row["era"],
+                        epistemic_status=row["epistemic_status"],
+                        category=row["category"],
+                        theme=row["theme"],
+                        claim=row["claim"],
+                        quote=row["quote"],
+                        snippet=row["quote"] or row["claim"],
+                        score=1.0,
+                    )
+                    for row in rows
+                ]
+
+            fts_queries = _build_fts_queries(cleaned_query)
+            for fts_expr in fts_queries:
+                clauses = ["evidence_fts MATCH ?", *filter_clauses]
+                params: list[Any] = [fts_expr, *filter_params, bounded_limit]
+                rows = conn.execute(
+                    f"""
+                    SELECT
+                        e.*,
+                        snippet(evidence_fts, 3, '[', ']', '...', 24) AS snippet,
+                        bm25(evidence_fts, 0.0, 2.0, 3.0, 5.0, 4.0, 1.5, 1.0, 1.0, 0.5) AS rank
+                    FROM evidence_fts
+                    JOIN evidence e ON e.claim_id = evidence_fts.claim_id
+                    WHERE {' AND '.join(clauses)}
+                    ORDER BY rank
+                    LIMIT ?
+                    """,
+                    params,
+                ).fetchall()
+                if rows:
+                    return [
+                        EvidenceHit(
+                            claim_id=row["claim_id"],
+                            video_id=row["video_id"],
+                            title=row["title"],
+                            url=row["url"],
+                            upload_date=row["upload_date"],
+                            timestamp=row["timestamp"],
+                            stratum=row["stratum"],
+                            era=row["era"],
+                            epistemic_status=row["epistemic_status"],
+                            category=row["category"],
+                            theme=row["theme"],
+                            claim=row["claim"],
+                            quote=row["quote"],
+                            snippet=row["snippet"] or row["quote"] or row["claim"],
+                            score=round(-float(row["rank"]), 4),
+                        )
+                        for row in rows
+                    ]
         return []
 
     def get_node(
@@ -800,11 +1033,13 @@ class KnowledgeIndex:
                 "SELECT section, COUNT(*) AS cnt FROM nodes WHERE is_stub = 0 GROUP BY section ORDER BY section"
             ).fetchall()
 
+        evidence_cnt = int(meta.get("evidence_count") or 0)
         lines = [
             "# FreeMoCap Polyrepo Architecture Map",
             "",
             f"- **Source:** {meta.get('source_site', 'https://docs.freemocap.org')}",
-            f"- **Indexed nodes:** {meta.get('node_count', '0')} | **Edges:** {meta.get('edge_count', '0')}",
+            f"- **Indexed nodes:** {meta.get('node_count', '0')} | **Edges:** {meta.get('edge_count', '0')}"
+            + (f" | **Evidence claims:** {evidence_cnt}" if evidence_cnt else ""),
             "- **Non-stub sections:** "
             + ", ".join(f"{row['section']} ({row['cnt']})" for row in section_counts),
             "",
@@ -848,6 +1083,12 @@ def _cli(argv: list[str] | None = None) -> int:
         help=f"Optional Soul Markdown graph directory (default: {DEFAULT_SOUL_DIR}).",
     )
     parser.add_argument(
+        "--evidence-dir",
+        type=Path,
+        default=None,
+        help=f"Optional distilled claims *.jsonl directory (default: <soul-dir>/evidence or {DEFAULT_EVIDENCE_DIR}).",
+    )
+    parser.add_argument(
         "--out",
         type=Path,
         default=BUNDLED_KNOWLEDGE_DB_PATH,
@@ -856,20 +1097,22 @@ def _cli(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     soul_dir = args.soul_dir if args.soul_dir and args.soul_dir.is_dir() else None
+    evidence_dir = args.evidence_dir if args.evidence_dir and args.evidence_dir.is_dir() else None
     if args.corpus is not None:
         corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
-        stats = compile_corpus_to_sqlite(corpus, args.out, soul_dir=soul_dir)
+        stats = compile_corpus_to_sqlite(corpus, args.out, soul_dir=soul_dir, evidence_dir=evidence_dir)
     else:
         stats = build_from_docs_repo(
             args.docs_repo,
             args.out,
             local_workspace=args.local_workspace,
             soul_dir=soul_dir,
+            evidence_dir=evidence_dir,
         )
 
     print(
         f"Compiled knowledge DB: {stats.repo_count} repos, {stats.node_count} nodes, "
-        f"{stats.edge_count} edges -> {stats.db_path}"
+        f"{stats.edge_count} edges, {stats.evidence_count} evidence claims -> {stats.db_path}"
     )
     return 0
 

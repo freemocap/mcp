@@ -1,0 +1,90 @@
+# FreeMoCap Soul Distillation Codebook (v1)
+# Grounded in EDC (EMNLP 2024), FActScore (EMNLP 2023), Graphiti bi-temporal modeling (2025),
+# and CHI/CSCW human-in-the-loop qualitative coding standards.
+
+schema_version: 1
+
+categories:
+  mission_value:
+    description: Core purpose, ethical commitments, open-science principles, accessibility goals, or Foundation identity.
+    include:
+      - Statements explaining why FreeMoCap exists, who it serves, or what values govern sustainability and licensing.
+      - Explicit tensions FreeMoCap embraces (e.g. research-grade rigor vs. 13-year-old accessibility).
+    exclude:
+      - Casual banter, stream logistics, or unfunded grant deliverables misframed as guaranteed roadmap promises.
+
+  architectural_invariant:
+    description: Non-negotiable engineering boundaries, data-model constraints, or anti-patterns contributors/AIs must respect.
+    include:
+      - Explicit repo ownership rules (Thin Core, standalone sub-skellies), transport contracts, hot-path array rules, or client recovery invariants.
+      - Explicit warnings about recurring mistakes AI coding agents or new contributors make.
+    exclude:
+      - Temporary workarounds, throwaway experiments, or superseded v0/v1 implementation quirks (tag those historical).
+
+  design_rationale:
+    description: Explanations of why a subsystem, workflow, UI choice, or refactor was made, including tradeoffs accepted.
+    include:
+      - Cost/benefit explanations (e.g. redundant wire metadata vs. zero desync, slowing social growth to protect maintainer energy).
+    exclude:
+      - Pure play-by-play narration of typing code without explaining why.
+
+  scientific_concept:
+    description: First-principles explanations of human movement neuroscience, biomechanics, optics, calibration, triangulation, or validation.
+    include:
+      - Explanations of reductionism vs. emergence, perception-action cycle, SI measurement, Qualisys validation, reprojection error, or coordinate frames.
+    exclude:
+      - Course administrative deadlines or grading logistics from class recordings.
+
+  practical_diagnostic:
+    description: Concrete troubleshooting mental models, hardware/lighting setup heuristics, failure signatures, and verified fixes.
+    include:
+      - Real advice on camera overlap, ChArUco board rigidity/glare, lighting, exposure, frame drops, or evaluating mocap quality.
+    exclude:
+      - Speculative guesses or unverified workarounds.
+
+  origin_biography:
+    description: Historical milestones, project evolution, community shoutouts, and Jon Matthis's research background explaining how FreeMoCap got here.
+    include:
+      - Dated milestones (2017 OpenPose, 2020 COVID pivot, Epic MegaGrant, v1.1, v1.7, v2 refactor) and Jon's perceptuomotor research history.
+    exclude:
+      - Ephemeral scheduling chatter or off-topic tangents.
+
+eras:
+  - id: pre-2020-neuroscience
+    label: Pre-2020 Research & Vision/Gait Background
+    years: "<= 2019"
+  - id: v0-2021-2022
+    label: Early Prototype & Manifesto Era (v0 / Pre-Alpha)
+    years: "2020 - 2022"
+  - id: v1-2023-2025
+    label: Version 1 Era (v1.1 - v1.7 & Community Growth)
+    years: "2023 - 2024"
+  - id: v2-2025-2026
+    label: Version 2 Polyrepo Refactor Era (SkellyCam 2.0 / v2)
+    years: ">= 2025"
+
+epistemic_statuses:
+  active: Currently true for FreeMoCap v2 / Foundation policy and safe to present as active guidance.
+  historical: Accurate record of how FreeMoCap evolved, but superseded for current v2 technical implementation.
+  superseded: Explicitly replaced by a newer architecture or decision (must link via supersedes edge).
+  vibe-check-only: Evidence of values or aspirations (e.g. unfunded grant proposals), never an active commitment or funded roadmap.
+
+domain_spelling_normalizations:
+  "Freemo Cap": "FreeMoCap"
+  "Frimo Cap": "FreeMoCap"
+  "Primo Cap": "FreeMoCap"
+  "Freoap": "FreeMoCap"
+  "Freocap": "FreeMoCap"
+  "FreeMoCap's": "FreeMoCap's"
+  "Skellyy": "Skelly"
+  "Skelly Cam": "SkellyCam"
+  "Skelly Forge": "SkellyForge"
+  "Skelly Tracker": "SkellyTracker"
+  "Turuko": "ChArUco"
+  "Taruko": "ChArUco"
+  "Charuko": "ChArUco"
+  "Charuco": "ChArUco"
+  "charuko": "ChArUco"
+  "Qualysis": "Qualisys"
+  "Jonathan Samir Mathis": "Jonathan Samir Matthis"
+  "John Mathis": "Jon Matthis"

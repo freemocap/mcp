@@ -179,6 +179,7 @@ async def test_fastapi_mounted_mcp_end_to_end_session(tmp_path: Path) -> None:
                 "list_recordings",
                 "inspect_recording",
                 "search_knowledge",
+                "search_evidence",
                 "get_node",
                 "get_repo_context",
             }

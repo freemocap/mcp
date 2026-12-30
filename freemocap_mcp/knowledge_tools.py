@@ -90,6 +90,47 @@ def register_knowledge_tools(mcp: FastMCP, index: KnowledgeIndex) -> None:
         }
 
     @mcp.tool()
+    def search_evidence(
+        query: str = "",
+        stratum: str | None = None,
+        era: str | None = None,
+        epistemic_status: str | None = None,
+        category: str | None = None,
+        theme: str | None = None,
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        """Search timestamped atomic evidence claims and verbatim quotes from FreeMoCap talks and sources.
+
+        Use `search_knowledge` first for canonical docs and Soul syntheses; use `search_evidence`
+        to drill down to primary quotes with exact YouTube timestamps and bi-temporal metadata.
+
+        Optional filters:
+        - stratum: A (Mission/Org), B (v2 Engineering), C (Science/Validation), D (Workflows/Q&A), E (Historical)
+        - era: pre-2020-neuroscience, v0-2021-2022, v1-2023-2025, v2-2025-2026
+        - epistemic_status: active, historical, superseded, vibe-check-only
+        - category: mission_value, architectural_invariant, design_rationale, scientific_concept, practical_diagnostic, origin_biography
+        - theme: canonical theme slug (e.g. foundation-governance, sustainability-model, v2-architecture-and-polyrepo)
+        """
+        if not index.available:
+            return _unavailable_payload(index)
+
+        hits = index.search_evidence(
+            query,
+            stratum=stratum,
+            era=era,
+            epistemic_status=epistemic_status,
+            category=category,
+            theme=theme,
+            limit=limit,
+        )
+        return {
+            "available": True,
+            "query": query,
+            "count": len(hits),
+            "hits": [hit.model_dump() for hit in hits],
+        }
+
+    @mcp.tool()
     def get_node(
         node_id: str,
         include_related: bool = True,

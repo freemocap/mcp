@@ -14,6 +14,7 @@ SOUL_EDGE_RELATIONS = (
     "explains",
     "troubleshoots",
     "derived_from",
+    "supersedes",
     "related",
 )
 
@@ -175,6 +176,7 @@ def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str
         summary = str(fm.get("summary") or _extract_first_paragraph(body))
         provenance = str(fm.get("provenance") or "canonical")
         status = str(fm.get("status") or "active")
+        era = str(fm.get("era") or "v2-2025-2026")
         sources = fm.get("sources") if isinstance(fm.get("sources"), list) else []
 
         nodes.append(
@@ -193,6 +195,7 @@ def load_soul_graph(soul_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str
                 "body": body,
                 "metadata": {
                     "status": status,
+                    "era": era,
                     "repos": [str(r) for r in repos],
                     "sources": sources,
                 },

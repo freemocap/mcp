@@ -418,9 +418,10 @@
     if (Array.isArray(health.active_tasks)) {
       items.push({ k: "Active tasks", v: String(health.active_tasks.length) });
     }
-    const indexMatch = String(mapText || "").match(/Indexed nodes:\*\*\s*(\d+)\s*\|\s*\*\*Edges:\*\*\s*(\d+)/);
+    const indexMatch = String(mapText || "").match(/Indexed nodes:\*\*\s*(\d+)\s*\|\s*\*\*Edges:\*\*\s*(\d+)(?:\s*\|\s*\*\*Evidence claims:\*\*\s*(\d+))?/);
     if (indexMatch) {
-      items.push({ k: "Knowledge", v: `${indexMatch[1]} nodes · ${indexMatch[2]} edges` });
+      const evPart = indexMatch[3] ? ` · ${indexMatch[3]} quotes` : "";
+      items.push({ k: "Knowledge", v: `${indexMatch[1]} nodes · ${indexMatch[2]} edges${evPart}` });
     }
     items.push({ k: "Tools", v: String(state.tools.length) });
     if (state.prompts.length) items.push({ k: "Prompts", v: String(state.prompts.length) });
@@ -1318,6 +1319,101 @@
     });
   }
 
+  async function openEvidenceExplorer(initialQuery = "") {
+    clearError();
+    state.selectedNodeId = null;
+    $("knowledgeNeighbors").innerHTML =
+      '<p class="muted small" style="padding: 8px;">Evidence claims come directly from timestamped primary talks and transcripts via <code>search_evidence</code>. Watch the <strong>Status</strong> badge to distinguish active v2 truth from historical or vibe-check-only claims.</p>';
+
+    $("knowledgeContent").innerHTML = `
+      <div class="reader-prose">
+        <h1>Primary Evidence &amp; Timestamped Quotes</h1>
+        <p class="muted">Drill down beneath canonical Soul syntheses to exact verbatim excerpts with clickable YouTube timestamps and bi-temporal era/epistemic tags.</p>
+        <form id="evidenceSearchForm" class="toolbar" style="margin: 14px 0;">
+          <input type="search" id="evQuery" value="${escapeHtml(initialQuery)}" placeholder="Search quotes &amp; claims (blank for all)…" aria-label="Search evidence" />
+          <select id="evEra" aria-label="Filter by era">
+            <option value="">All eras</option>
+            <option value="v2-2025-2026">v2 (2025–2026)</option>
+            <option value="v1-2023-2025">v1 (2023–2024)</option>
+            <option value="v0-2021-2022">v0 (2020–2022)</option>
+            <option value="pre-2020-neuroscience">Pre-2020</option>
+          </select>
+          <select id="evStatus" aria-label="Filter by epistemic status">
+            <option value="">All statuses</option>
+            <option value="active">active</option>
+            <option value="historical">historical</option>
+            <option value="superseded">superseded</option>
+            <option value="vibe-check-only">vibe-check-only</option>
+          </select>
+          <select id="evCategory" aria-label="Filter by category">
+            <option value="">All categories</option>
+            <option value="mission_value">mission_value</option>
+            <option value="architectural_invariant">architectural_invariant</option>
+            <option value="design_rationale">design_rationale</option>
+            <option value="scientific_concept">scientific_concept</option>
+            <option value="practical_diagnostic">practical_diagnostic</option>
+            <option value="origin_biography">origin_biography</option>
+          </select>
+          <button class="btn btn-primary btn-sm" type="submit">Search</button>
+        </form>
+        <div id="evidenceStatus" class="muted small" style="margin-bottom: 10px;"></div>
+        <div id="evidenceCards"></div>
+      </div>
+    `;
+
+    async function runEvSearch() {
+      const args = { query: $("evQuery").value.trim(), limit: 30 };
+      if ($("evEra").value) args.era = $("evEra").value;
+      if ($("evStatus").value) args.epistemic_status = $("evStatus").value;
+      if ($("evCategory").value) args.category = $("evCategory").value;
+      $("evidenceStatus").textContent = "Querying search_evidence…";
+      try {
+        const { data } = await client.callTool("search_evidence", args);
+        const hits = data?.hits || [];
+        $("evidenceStatus").textContent = `${hits.length} timestamped evidence claim${hits.length === 1 ? "" : "s"}`;
+        if (!hits.length) {
+          $("evidenceCards").innerHTML = '<p class="muted">No matching evidence claims for these filters.</p>';
+          return;
+        }
+        $("evidenceCards").innerHTML = hits
+          .map((h) => {
+            const statusClass =
+              h.epistemic_status === "active"
+                ? "badge-good"
+                : h.epistemic_status === "superseded" || h.epistemic_status === "vibe-check-only"
+                ? "badge-warn"
+                : "";
+            return `
+              <div class="kv-cell" style="margin-bottom: 12px;">
+                <div class="meta-strip" style="margin-bottom: 6px;">
+                  <span class="badge ${statusClass}">${escapeHtml(h.epistemic_status)}</span>
+                  <span class="badge badge-teal">${escapeHtml(h.category)}</span>
+                  <span class="badge">${escapeHtml(h.era)}</span>
+                  <span class="badge">${escapeHtml(h.theme)}</span>
+                  <a href="${escapeHtml(h.url)}" target="_blank" rel="noopener noreferrer" class="mono small">${escapeHtml(h.video_id)} ${escapeHtml(h.timestamp)}</a>
+                </div>
+                <p style="margin: 0 0 6px 0;"><strong>${escapeHtml(h.claim)}</strong></p>
+                ${h.quote ? `<blockquote style="margin: 4px 0 6px 0;">"${escapeHtml(h.quote)}"</blockquote>` : ""}
+                <div class="muted small">${escapeHtml(h.title)}${h.upload_date ? ` · ${escapeHtml(h.upload_date)}` : ""} · <code>${escapeHtml(h.claim_id)}</code></div>
+              </div>`;
+          })
+          .join("");
+      } catch (err) {
+        $("evidenceStatus").textContent = "Search failed";
+        showError(`Evidence search failed: ${err.message}`);
+      }
+    }
+
+    $("evidenceSearchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runEvSearch();
+    });
+    $("evEra").addEventListener("change", runEvSearch);
+    $("evStatus").addEventListener("change", runEvSearch);
+    $("evCategory").addEventListener("change", runEvSearch);
+    await runEvSearch();
+  }
+
   function wireControls() {
     $("dismissErrorBtn").addEventListener("click", clearError);
     $("refreshBtn").addEventListener("click", () => bootstrap());
@@ -1328,6 +1424,9 @@
       } catch (err) {
         showError(`Failed to load freemocap://map: ${err.message}`);
       }
+    });
+    $("showEvidenceBtn").addEventListener("click", () => {
+      openEvidenceExplorer($("knowledgeQuery").value.trim());
     });
 
     $("knowledgeSearchForm").addEventListener("submit", (e) => {

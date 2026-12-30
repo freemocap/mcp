@@ -23,7 +23,18 @@ This file tracks the approved milestone plan, current verification status, and h
 
 ## Verification Log
 
-### Milestone 5 (2026-12-29) — Implemented, Compiled, & Verified Locally (Not Yet Committed/Pushed)
+### Phase 5B — Whisper Pass, Stratum A Pilot & `search_evidence` (2026-12-29) — Verified Locally (Awaiting Pilot Review)
+
+- **RTX 3090 Whisper Pass (`freemocap_mcp.ingest.whisper_pass`):** Transcribed 5 spoken uncaptioned videos (`+48,066 words`, 6m 29s, `$0`, `large-v3-turbo` `float16`), including Aaron Cherian's validation dissertation (`qCC9H3csFxk`, `11,760 words`), Exploratory Kinematic Analysis (`-BW9weOyG4A`, `17,582 words`), and Alpha GUI Chat (`0k-jvAz8NDI`, `17,985 words`). Complete archive in `.sources/youtube/`: **149 transcripts, 1,408,239 words, 7.40 MB**.
+- **Deterministic Stratification (`freemocap_mcp.distill stratify` + `soul/codebook.yml`):** Partitioned all 149 transcripts into Strata A (12 videos / 112k words), B (8 / 117k), C (25 / 296k), D (31 / 279k), and E (73 / 603k).
+- **Stratum A Pilot Distillation & Soul Promotion:**
+  - **63 canonicalized timestamped atomic claims** across all 12 Stratum A videos (2021–2026) written to `soul/evidence/stratum_a_claims.jsonl` (49 KB; 9 canonical themes; 50 `active`, 5 `historical`, 4 `superseded`, 4 `vibe-check-only`).
+  - Added 4 new Soul nodes (`governance-and-sustainability`, `covert-education-and-ethical-access`, `commodity-hardware-and-v2-evolution`, `2021-2024-early-strategy-and-podcasts`) + enriched `2026-state-of-the-skelly`, with `supersedes` edges and `era` metadata in `soul_graph.py`.
+- **`search_evidence` Tool & `/mcp/ui` Evidence Explorer:** Added `evidence` + `evidence_fts` FTS5 tables in `knowledge.py`, registered 9th MCP tool `search_evidence(query, stratum?, era?, epistemic_status?, category?, theme?, limit?)`, and added the **Evidence** explorer to `/mcp/ui`.
+- **Unified compiled index (`freemocap_mcp/data/knowledge.db`, 2.10 MB):** **9 repos, 193 nodes** (172 federated docs + 21 canonical `soul/` nodes), **626 directed edges, 63 indexed evidence claims**.
+- **Verification:** `ruff check` clean; `node --check freemocap_mcp/ui/app.js` clean; `repos/mcp` `pytest -v` → **17 passed in 1.07s**; `repos/freemocap` `pytest freemocap/tests/test_mcp_endpoint.py -v` → **1 passed**.
+
+### Milestone 5 (2026-12-29) — Committed & Pushed (`repos/mcp@15ca6e5`)
 
 - **Incremental raw source cache (`repos/mcp/.sources/`, gitignored):**
   - **YouTube (`@jonmatthis` + `@skelly-freemocap` + 3 flagship podcasts):** 185 videos cataloged across 18 playlists; **144 deduplicated timestamped transcripts** pulled (**1,360,173 words**, **7.14 MB** raw on disk; 41 videos had no English captions).
