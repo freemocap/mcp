@@ -1331,6 +1331,14 @@
         <p class="muted">Drill down beneath canonical Soul syntheses to exact verbatim excerpts with clickable YouTube timestamps and bi-temporal era/epistemic tags.</p>
         <form id="evidenceSearchForm" class="toolbar" style="margin: 14px 0;">
           <input type="search" id="evQuery" value="${escapeHtml(initialQuery)}" placeholder="Search quotes &amp; claims (blank for all)…" aria-label="Search evidence" />
+          <select id="evStratum" aria-label="Filter by stratum">
+            <option value="">All strata (A–E)</option>
+            <option value="A">A · Mission &amp; Org</option>
+            <option value="B">B · v2 Engineering</option>
+            <option value="C">C · Science &amp; Validation</option>
+            <option value="D">D · Workflows &amp; SkellyBot</option>
+            <option value="E">E · Historical v0/v1</option>
+          </select>
           <select id="evEra" aria-label="Filter by era">
             <option value="">All eras</option>
             <option value="v2-2025-2026">v2 (2025–2026)</option>
@@ -1362,7 +1370,8 @@
     `;
 
     async function runEvSearch() {
-      const args = { query: $("evQuery").value.trim(), limit: 30 };
+      const args = { query: $("evQuery").value.trim(), limit: 50 };
+      if ($("evStratum").value) args.stratum = $("evStratum").value;
       if ($("evEra").value) args.era = $("evEra").value;
       if ($("evStatus").value) args.epistemic_status = $("evStatus").value;
       if ($("evCategory").value) args.category = $("evCategory").value;
@@ -1386,6 +1395,7 @@
             return `
               <div class="kv-cell" style="margin-bottom: 12px;">
                 <div class="meta-strip" style="margin-bottom: 6px;">
+                  <span class="badge">Stratum ${escapeHtml(h.stratum)}</span>
                   <span class="badge ${statusClass}">${escapeHtml(h.epistemic_status)}</span>
                   <span class="badge badge-teal">${escapeHtml(h.category)}</span>
                   <span class="badge">${escapeHtml(h.era)}</span>
@@ -1408,6 +1418,7 @@
       e.preventDefault();
       runEvSearch();
     });
+    $("evStratum").addEventListener("change", runEvSearch);
     $("evEra").addEventListener("change", runEvSearch);
     $("evStatus").addEventListener("change", runEvSearch);
     $("evCategory").addEventListener("change", runEvSearch);

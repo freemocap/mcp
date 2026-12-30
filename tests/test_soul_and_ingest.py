@@ -120,6 +120,18 @@ def test_evidence_search_and_bitemporal_filters_in_bundled_db() -> None:
     assert v2_node is not None
     assert any(r.relation == "supersedes" for r in v2_node.related)
 
+    # Verify all five distillation strata (A-E) are indexed in the unified DB.
+    stats = idx.stats()
+    assert int(stats["evidence_count"]) >= 240
+    for stratum in ("A", "B", "C", "D", "E"):
+        assert idx.search_evidence("", stratum=stratum, limit=3), f"Missing evidence for Stratum {stratum}"
+
+    # Spot-check signature findings across Strata B-E.
+    assert any(h.video_id == "qCC9H3csFxk" for h in idx.search_evidence("Qualisys 30 mm", stratum="C", limit=5))
+    assert any(h.video_id == "UQFn6wpkUSE" for h in idx.search_evidence("read-latest ring buffers", stratum="B", limit=5))
+    assert any(h.video_id == "k4ItdwahO8o" for h in idx.search_evidence("autological", stratum="D", limit=5))
+    assert any(h.video_id == "eVjpWXhVy-c" for h in idx.search_evidence("computation inference", stratum="E", limit=5))
+
 
 def test_canonical_soul_graph_and_percolation_in_bundled_db() -> None:
     nodes, edges = load_soul_graph(DEFAULT_SOUL_DIR)

@@ -57,6 +57,15 @@ CANONICAL_THEME_ALIASES: dict[str, str] = {
     "covid-origin-pivot": "origin-and-biography",
     "mocap-inaccessibility-gap": "origin-and-biography",
     "low-cost-hardware-pivot": "origin-and-biography",
+    "skellycam-and-capture": "skellycam-and-capture",
+    "realtime-and-posthoc-pipeline": "realtime-and-posthoc-pipeline",
+    "ui-ux-and-progressive-disclosure": "ui-ux-and-progressive-disclosure",
+    "ai-assisted-engineering": "ai-assisted-engineering",
+    "movement-neuroscience": "movement-neuroscience",
+    "validation-and-metrology": "validation-and-metrology",
+    "pedagogy-and-curriculum": "pedagogy-and-curriculum",
+    "practical-setup-and-workflows": "practical-setup-and-workflows",
+    "historical-v0-v1-lessons": "historical-v0-v1-lessons",
 }
 
 DOMAIN_SPELLING_REPLACEMENTS: tuple[tuple[str, str], ...] = (

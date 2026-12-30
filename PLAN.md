@@ -23,7 +23,19 @@ This file tracks the approved milestone plan, current verification status, and h
 
 ## Verification Log
 
-### Phase 5B — Whisper Pass, Stratum A Pilot & `search_evidence` (2026-12-29) — Verified Locally (Awaiting Pilot Review)
+### Phase 5C — Complete Strata A–E Distillation (2026-12-30) — Committed & Pushed
+
+- **Full 5-Stratum Evidence Ledger (`soul/evidence/stratum_{a..e}_claims.jsonl`):** **245 verified, timestamped, canonicalized atomic claims** across all 5 strata (A: 63, B: 48, C: 60, D: 40, E: 34) with bi-temporal `era` and `epistemic_status` (`active`, `historical`, `superseded`, `vibe-check-only`) and clickable YouTube `&t=<sec>s` links.
+- **Canonical Soul Graph (`repos/mcp/soul/`, 30 Markdown nodes):**
+  - **Stratum B (v2 Engineering):** `invariant/skellycam-capture-and-sync`, `invariant/truth-preserving-pipeline-and-ui`, `source/2025-2026-v2-engineering-livestreams`.
+  - **Stratum C (Science & Validation):** enriched `concept/validation-and-scientific-rigor` (Aaron Cherian's Qualisys `<30 mm` / `2–5°` dissertation benchmarks & RTMPose/MediaPipe/ViTPose tradeoffs), enriched `concept/natural-movement-neuroscience` (HMN24/25, 1.5–2.0 s lookahead, optic-flow curl, neuromotor hierarchy, state spaces, anti-filtration pedagogy), added `source/2024-2025-validation-and-hmn-lectures`.
+  - **Stratum D (Workflows & AI Pedagogy):** `diagnostic/capture-setup-and-kinematics-guide`, `philosophy/autological-ai-and-knowledge-trees`, `source/2022-2025-setup-qa-kinematics-and-skellybot`.
+  - **Stratum E (Historical v0/v1 Archaeology):** `philosophy/v0-v1-lessons-and-engineering-culture`, `source/2022-2024-v0-v1-archaeology` (`status: historical` with `supersedes` links).
+- **Portal UI (`/mcp/ui`):** Added Stratum A–E filter dropdown and badges to the **Evidence** explorer.
+- **Unified compiled index (`freemocap_mcp/data/knowledge.db`, 2.52 MB):** **9 repos, 202 nodes** (172 federated docs + 30 canonical Soul nodes), **687 directed edges, 245 indexed evidence claims**.
+- **Verification:** `ruff check` clean; `node --check freemocap_mcp/ui/app.js` clean; `repos/mcp` `pytest -v` → **17 passed in 4.28s**; `repos/freemocap` `pytest freemocap/tests/test_mcp_endpoint.py -v` → **1 passed**.
+
+### Phase 5B — Whisper Pass, Stratum A Pilot & `search_evidence` (2026-12-29) — Committed & Pushed (`repos/mcp@3252af1`)
 
 - **RTX 3090 Whisper Pass (`freemocap_mcp.ingest.whisper_pass`):** Transcribed 5 spoken uncaptioned videos (`+48,066 words`, 6m 29s, `$0`, `large-v3-turbo` `float16`), including Aaron Cherian's validation dissertation (`qCC9H3csFxk`, `11,760 words`), Exploratory Kinematic Analysis (`-BW9weOyG4A`, `17,582 words`), and Alpha GUI Chat (`0k-jvAz8NDI`, `17,985 words`). Complete archive in `.sources/youtube/`: **149 transcripts, 1,408,239 words, 7.40 MB**.
 - **Deterministic Stratification (`freemocap_mcp.distill stratify` + `soul/codebook.yml`):** Partitioned all 149 transcripts into Strata A (12 videos / 112k words), B (8 / 117k), C (25 / 296k), D (31 / 279k), and E (73 / 603k).
