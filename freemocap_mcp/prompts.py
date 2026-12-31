@@ -5,41 +5,42 @@ from __future__ import annotations
 from mcp.server.fastmcp import FastMCP
 
 
-def register_prompts(mcp: FastMCP) -> None:
+def register_prompts(mcp: FastMCP, *, include_local_diagnostics: bool = True) -> None:
     """Register reusable FreeMoCap workflow prompts discoverable by any MCP client."""
 
-    @mcp.prompt()
-    def troubleshoot_session(symptom: str = "") -> str:
-        """Guide an AI agent through live log and health triage before guessing fixes."""
-        symptom_line = f"\nUser-reported symptom: {symptom}\n" if symptom.strip() else ""
-        return (
-            "You are helping a FreeMoCap user diagnose a runtime, setup, or processing issue.\n"
-            f"{symptom_line}\n"
-            "Follow this evidence-first triage order using the FreeMoCap MCP tools:\n"
-            "1. Call `get_server_health()` to check FreeMoCap version, server mode, active tasks, and paths.\n"
-            "2. Read `freemocap://logs/latest` or call `read_logs(min_level='WARNING', tail=60)` to inspect actual errors and tracebacks.\n"
-            "3. Call `get_node('diagnostic/logs-and-session-triage')` and search relevant docs with `search_knowledge(...)`.\n"
-            "4. If the issue involves a recording or calibration, call `list_recordings()` and `inspect_recording(...)`.\n"
-            "5. Explain the concrete root cause grounded in the observed logs/data and give exact next steps. "
-            "Never advise blindly reinstalling or deleting recordings before reading the logs."
-        )
+    if include_local_diagnostics:
+        @mcp.prompt()
+        def troubleshoot_session(symptom: str = "") -> str:
+            """Guide an AI agent through live log and health triage before guessing fixes."""
+            symptom_line = f"\nUser-reported symptom: {symptom}\n" if symptom.strip() else ""
+            return (
+                "You are helping a FreeMoCap user diagnose a runtime, setup, or processing issue.\n"
+                f"{symptom_line}\n"
+                "Follow this evidence-first triage order using the FreeMoCap MCP tools:\n"
+                "1. Call `get_server_health()` to check FreeMoCap version, server mode, active tasks, and paths.\n"
+                "2. Read `freemocap://logs/latest` or call `read_logs(min_level='WARNING', tail=60)` to inspect actual errors and tracebacks.\n"
+                "3. Call `get_node('diagnostic/logs-and-session-triage')` and search relevant docs with `search_knowledge(...)`.\n"
+                "4. If the issue involves a recording or calibration, call `list_recordings()` and `inspect_recording(...)`.\n"
+                "5. Explain the concrete root cause grounded in the observed logs/data and give exact next steps. "
+                "Never advise blindly reinstalling or deleting recordings before reading the logs."
+            )
 
-    @mcp.prompt()
-    def evaluate_recording_quality(recording_id: str = "") -> str:
-        """Guide an AI agent through evaluating a recording's calibration and output health."""
-        target_step = (
-            f"1. Call `inspect_recording(recording_id={recording_id!r})` directly."
-            if recording_id.strip()
-            else "1. Call `list_recordings()` to discover available sessions, then call `inspect_recording(recording_id)` on the target session."
-        )
-        return (
-            "You are evaluating a FreeMoCap recording's technical and scientific quality.\n\n"
-            f"{target_step}\n"
-            "2. Read `get_node('diagnostic/calibration-failure-and-quality')` and `get_node('concept/validation-and-scientific-rigor')`.\n"
-            "3. Report clearly on: synchronized camera count, calibration status and `reprojection_error_px` "
-            "(<= 1.0 px good, 1.0-2.0 px acceptable, > 2.0 px poor), ChArUco board parameters, processed Parquet runs, exports, and any warnings or `.processing.lock`.\n"
-            "4. Give honest, actionable recommendations for improving capture or calibration quality."
-        )
+        @mcp.prompt()
+        def evaluate_recording_quality(recording_id: str = "") -> str:
+            """Guide an AI agent through evaluating a recording's calibration and output health."""
+            target_step = (
+                f"1. Call `inspect_recording(recording_id={recording_id!r})` directly."
+                if recording_id.strip()
+                else "1. Call `list_recordings()` to discover available sessions, then call `inspect_recording(recording_id)` on the target session."
+            )
+            return (
+                "You are evaluating a FreeMoCap recording's technical and scientific quality.\n\n"
+                f"{target_step}\n"
+                "2. Read `get_node('diagnostic/calibration-failure-and-quality')` and `get_node('concept/validation-and-scientific-rigor')`.\n"
+                "3. Report clearly on: synchronized camera count, calibration status and `reprojection_error_px` "
+                "(<= 1.0 px good, 1.0-2.0 px acceptable, > 2.0 px poor), ChArUco board parameters, processed Parquet runs, exports, and any warnings or `.processing.lock`.\n"
+                "4. Give honest, actionable recommendations for improving capture or calibration quality."
+            )
 
     @mcp.prompt()
     def contributor_briefing(repo_id: str = "freemocap", task_summary: str = "") -> str:

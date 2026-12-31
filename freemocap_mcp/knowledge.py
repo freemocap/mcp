@@ -1122,6 +1122,88 @@ class KnowledgeIndex:
         )
         return "\n".join(lines)
 
+    def format_llms_txt(self, *, public_base_url: str = "https://freemocap.org") -> str:
+        """Render a standards-compliant llms.txt index aligned with freemocap.org/mcp."""
+        base = public_base_url.rstrip("/")
+        mcp_url = f"{base}/mcp"
+        ui_url = f"{base}/mcp/ui"
+
+        if not self.available:
+            return (
+                "# FreeMoCap\n\n"
+                "> Free, open-source (AGPL), research-grade markerless 3D human motion capture "
+                "stewarded by the 501(c)(3) FreeMoCap Foundation.\n\n"
+                f"- MCP Streamable HTTP endpoint: {mcp_url}\n"
+                f"- Interactive Portal & Graph Explorer: {ui_url}\n"
+            )
+
+        with self._connect() as conn:
+            meta = {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM meta")}
+            repos = conn.execute(
+                "SELECT id, name, responsibility, repo_url FROM repos "
+                "ORDER BY CASE tier WHEN 'core' THEN 0 WHEN 'pantheon' THEN 1 ELSE 2 END, id"
+            ).fetchall()
+            invariants = conn.execute(
+                "SELECT id, title, summary FROM nodes WHERE node_type = 'invariant' ORDER BY id"
+            ).fetchall()
+            philosophies = conn.execute(
+                "SELECT id, title, summary, metadata_json FROM nodes WHERE node_type = 'philosophy' ORDER BY id"
+            ).fetchall()
+            concepts = conn.execute(
+                "SELECT id, title, summary FROM nodes WHERE section = 'soul' AND node_type = 'concept' ORDER BY id"
+            ).fetchall()
+            diagnostics = conn.execute(
+                "SELECT id, title, summary FROM nodes WHERE section = 'soul' AND node_type = 'diagnostic' ORDER BY id"
+            ).fetchall()
+
+        lines = [
+            "# FreeMoCap",
+            "",
+            "> Free, open-source (AGPL), research-grade markerless 3D motion capture software and curriculum "
+            "stewarded by the 501(c)(3) FreeMoCap Foundation. Designed for both peer-reviewed movement science "
+            "and radical accessibility with commodity webcams. Strictly a non-clinical research and artistic tool.",
+            "",
+            f"- **Live MCP Server (Streamable HTTP):** {mcp_url}",
+            f"- **Interactive Human Portal & Force-Directed Graph:** {ui_url}",
+            f"- **Federated Documentation Hub:** {meta.get('source_site', 'https://docs.freemocap.org')}",
+            f"- **Indexed Knowledge:** {meta.get('node_count', '0')} nodes, {meta.get('edge_count', '0')} directed edges, "
+            f"{meta.get('evidence_count', '0')} timestamped primary evidence quotes",
+            "",
+            "## Connecting via Model Context Protocol (MCP)",
+            "",
+            "Point any Streamable HTTP MCP client (Antigravity, Cursor, Claude, VS Code, MCP Inspector) at:",
+            f"- `{mcp_url}` (public knowledge-only: `search_knowledge`, `search_evidence`, `get_node`, `get_repo_context`)",
+            "- Key MCP resources: `freemocap://map`, `freemocap://invariants`, `freemocap://graph.json`, `freemocap://node/{section}/{slug}`",
+            "- Local desktop installation (`freemocap-mcp` CLI over `stdio` or mounted inside FreeMoCap v2 at `/mcp`) adds read-only `skellylogs` and `~/freemocap_data` calibration/recording diagnostics.",
+            "",
+            "## Polyrepo Architecture",
+            "",
+        ]
+        for r in repos:
+            url = r["repo_url"] or f"https://github.com/freemocap/{r['id']}"
+            lines.append(f"- [{r['name']} (`{r['id']}`)]({url}): {r['responsibility'] or ''}")
+
+        lines.extend(["", "## Non-Negotiable Engineering Invariants (Read Before Contributing)", ""])
+        for inv in invariants:
+            lines.append(f"- `{inv['id']}` — **{inv['title']}**: {inv['summary']}")
+
+        lines.extend(["", "## Mission, Philosophy & Governance", ""])
+        for phil in philosophies:
+            pmeta = json.loads(phil["metadata_json"] or "{}")
+            note = " *(values vibe-check only, not a funded plan)*" if pmeta.get("status") == "vibe-check-only" else ""
+            lines.append(f"- `{phil['id']}` — **{phil['title']}**{note}: {phil['summary']}")
+
+        lines.extend(["", "## Movement Science, Validation & Curriculum", ""])
+        for c in concepts:
+            lines.append(f"- `{c['id']}` — **{c['title']}**: {c['summary']}")
+
+        lines.extend(["", "## Practical Diagnostics & Capture Guides", ""])
+        for d in diagnostics:
+            lines.append(f"- `{d['id']}` — **{d['title']}**: {d['summary']}")
+
+        lines.append("")
+        return "\n".join(lines)
+
 
 def _cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build freemocap-mcp SQLite knowledge index.")

@@ -410,7 +410,12 @@
 
   function renderHealthRibbon(health, mapText) {
     const items = [];
-    const modeLabel = health.server_mode === "attached" ? "Attached to FreeMoCap Core" : "Standalone MCP";
+    const modeLabel =
+      health.server_mode === "attached"
+        ? "Attached to FreeMoCap Core"
+        : health.server_mode === "knowledge-only"
+        ? "Public Knowledge"
+        : "Standalone MCP";
     items.push({ k: "Mode", v: modeLabel });
     if (health.freemocap_version) items.push({ k: "FreeMoCap", v: health.freemocap_version });
     items.push({ k: "MCP", v: `v${health.mcp_version || "0.1.0"}` });
@@ -2010,12 +2015,11 @@
     setConnectionState("connecting", "Connecting");
     try {
       await client.ensureInitialized();
-      const [tools, resources, templates, prompts, healthRes, mapRes] = await Promise.all([
+      const [tools, resources, templates, prompts, mapRes] = await Promise.all([
         client.listTools(),
         client.listResources(),
         client.listResourceTemplates(),
         client.listPrompts().catch(() => []),
-        client.callTool("get_server_health", {}),
         client.readResource("freemocap://map"),
       ]);
 
@@ -2025,8 +2029,27 @@
       state.prompts = prompts;
       state.repos = parseReposFromMap(mapRes.text);
 
+      const toolNames = new Set(tools.map((t) => t.name));
+      const hasLocalHealth = toolNames.has("get_server_health");
+      const hasLocalLogs = toolNames.has("list_logs");
+      const hasLocalRecordings = toolNames.has("list_recordings");
+
+      document.querySelectorAll(".nav-tab").forEach((tab) => {
+        if (tab.dataset.view === "logs") tab.hidden = !hasLocalLogs;
+        if (tab.dataset.view === "recordings") tab.hidden = !hasLocalRecordings;
+      });
+      if ((state.activeView === "logs" && !hasLocalLogs) || (state.activeView === "recordings" && !hasLocalRecordings)) {
+        await switchView("knowledge");
+      }
+
+      let healthData = { server_mode: "knowledge-only", mcp_version: client.serverInfo?.version || "0.1.0" };
+      if (hasLocalHealth) {
+        const healthRes = await client.callTool("get_server_health", {});
+        healthData = healthRes.data || healthData;
+      }
+
       setConnectionState("connected", "Connected");
-      renderHealthRibbon(healthRes.data || {}, mapRes.text);
+      renderHealthRibbon(healthData, mapRes.text);
       populateRepoSelect(state.repos);
       renderPlaygroundSidebar();
 

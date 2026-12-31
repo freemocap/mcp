@@ -9,9 +9,16 @@ This file tracks the approved milestone plan, current verification status, and h
 - [x] **3.** Add a machine-readable MCP corpus export to `repos/sites/freemocap.github.io` and build the SQLite FTS5 + graph index and knowledge search/navigation tools in `freemocap-mcp`. *(Stopping Point 3)*
 - [x] **4.** Build and mount the interactive human portal UI at `/mcp/ui` (talking live to `/mcp` over Streamable HTTP) with Overview/Connect, Knowledge & Graph Explorer, Diagnostics Workbench (Logs & Recordings), and Raw MCP Playground, styled in FreeMoCap's Skull palette and verified end-to-end. *(Stopping Point 4)*
 - [x] **5.** Define the typed Markdown "Soul" knowledge graph schema, seed core architectural invariants and philosophy, build the distillation pipeline for YouTube (`video-eater`) transcripts and Discord logs, and add graph-edge percolation and starter MCP prompts. *(Stopping Point 5)*
-- [ ] **6.** Add standalone `stdio` CLI mode and a public knowledge-only deployment configuration for `freemocap.org/mcp` (including `/mcp/ui` and `llms.txt` alignment). *(Stopping Point 6)*
+- [x] **6.** Add standalone `stdio` CLI mode and a public knowledge-only deployment configuration for `freemocap.org/mcp` (including `/mcp/ui` and `llms.txt` alignment). *(Stopping Point 6)*
 
 ## Completed Milestone Checklists
+
+### Milestone 6 (Standalone `stdio` CLI & Public `freemocap.org/mcp` Deployment)
+- [x] **6.1.** Add strict `knowledge_only` mode to `server.py` / `prompts.py`, implement `KnowledgeIndex.format_llms_txt(...)` and `create_public_knowledge_app(...)` (exposing `/mcp`, `/mcp/ui`, `/llms.txt`, `/healthz` with zero local-disk tools), and make `/mcp/ui` gracefully adapt when local diagnostics tools are absent.
+- [x] **6.2.** Implement the `freemocap-mcp` CLI (`freemocap_mcp/cli.py`, `__main__.py`, and `[project.scripts]` in `pyproject.toml`) supporting `stdio` (default for zero-terminal Antigravity/Claude/Cursor launch), `serve`, `llms-txt`, `obsidian-export`, and `info`.
+- [x] **6.3.** Add production deployment artifacts under `repos/mcp/deploy/` (`Dockerfile`, `nginx-freemocap-org.conf`, and `deploy/README.md`) for hosting `freemocap.org/mcp`, `/mcp/ui`, and `/llms.txt`.
+- [x] **6.4.** Add end-to-end tests (`tests/test_milestone6_cli_and_public.py`) covering `stdio` wiring, `knowledge_only` security isolation, `Host` validation, `/llms.txt`, `/healthz`, and CLI commands, and update `README.md` and `PLAN.md`.
+- [x] **6.5.** Run full `ruff check`, `node --check`, and `pytest` suites across `repos/mcp` and `repos/freemocap`, commit & push Milestone 6 to `repos/mcp` (`main`), and restart the preview server.
 
 ### Milestone 5 (Soul Knowledge Graph, Repeatable Ingestion, Percolation & Prompts)
 - [x] **5.1.** Survey `C:\Users\jonma\code-stuff\github\freemocap\org\freemocap_foundation` (read-only) and build the repeatable, incremental ingestion package `freemocap_mcp/ingest/` (YouTube `yt-dlp` caption/metadata puller with VTT deduplication, `freemocap.org` HTML extractor, `university` curriculum DAG extractor, and `skellybot-analysis` Discord CSV loader) storing raw caches under gitignored `repos/mcp/.sources/`.
@@ -22,6 +29,13 @@ This file tracks the approved milestone plan, current verification status, and h
 - [x] **5.6.** Compile the unified federated-docs + Soul `knowledge.db`, run full unit/e2e/Core tests and lint, and update `repos/mcp/PLAN.md` and continuity checkpoint for Stopping Point 5.
 
 ## Verification Log
+
+### Milestone 6 — Standalone `stdio` CLI & Public `freemocap.org/mcp` Deployment (2026-12-30)
+
+- **Strict `knowledge_only` mode & public app (`create_public_knowledge_app`):** Disables all 5 local-disk diagnostic tools, `freemocap://logs/latest`, and local diagnostic prompts while serving stateless Streamable HTTP at `/mcp`, adaptive human portal + Force-Directed Graph Explorer at `/mcp/ui`, dynamic `/llms.txt` generated directly from `knowledge.db`, `/healthz`, and `/` → `/mcp/ui` with DNS-rebinding `Host`/`Origin` allowlists and `Mcp-Session-Id` CORS exposure.
+- **`freemocap-mcp` CLI (`freemocap_mcp/cli.py`, `__main__.py`, `[project.scripts]`):** Supports `stdio` (default for zero-terminal Antigravity / Cursor / Claude Desktop launch), `serve`, `llms-txt`, `obsidian-export`, and `info`.
+- **Public hosting artifacts (`deploy/`):** Added non-root `Dockerfile` (with `/healthz` healthcheck), `nginx-freemocap-org.conf` reverse-proxy snippet, and `deploy/README.md` runbook for Docker, Cloud Run / Fly.io, and static `freemocap.org/llms.txt` sync.
+- **Verification:** `ruff check freemocap_mcp tests` clean; `node --check freemocap_mcp/ui/app.js` clean; `repos/mcp` `pytest -v` → **24 passed in 2.75s**; `repos/freemocap` `pytest freemocap/tests/test_mcp_endpoint.py -v` → **1 passed**.
 
 ### Phase 5D — Obsidian Vault Exporter & Interactive Force-Directed Graph (2026-12-30) — Committed & Pushed
 
