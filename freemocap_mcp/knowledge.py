@@ -1160,8 +1160,10 @@ class KnowledgeIndex:
             "# FreeMoCap",
             "",
             "> Free, open-source (AGPL), research-grade markerless 3D motion capture software and curriculum "
-            "stewarded by the 501(c)(3) FreeMoCap Foundation. Designed for both peer-reviewed movement science "
-            "and radical accessibility with commodity webcams. Strictly a non-clinical research and artistic tool.",
+            "stewarded by the 501(c)(3) FreeMoCap Foundation. Built as a measurement-defined boundary object "
+            "uniting movement science, biomechanics, physical therapy & rehabilitation, athletics, robotics, "
+            "education, and animation with commodity webcams (not yet FDA-cleared; pursuing FDA 510(k) "
+            "clearance as a long-term goal).",
             "",
             f"- **Live MCP Server (Streamable HTTP):** {mcp_url}",
             f"- **Interactive Human Portal & Force-Directed Graph:** {ui_url}",
